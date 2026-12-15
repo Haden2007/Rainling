@@ -151,4 +151,39 @@ for(const size of [65,108,216]){
 }
 console.log('PASS  continuous option, four automatic encounters by default, all 10 characters at 60/100/200 percent')
 
+const localNames=vm.runInContext('names',ctx)
+const profileTexts=[]
+for(let role=0;role<10;role++){
+  const base=ctx.characterProfile(role)
+  const partner=role===2?9:role===9?2:(role+1)%10
+  assert.ok(base.includes(localNames[role]))
+  const prompts=[]
+  const meetings=[]
+  for(const [provider,model] of [['DeepSeek','model-a'],['DeepSeek','model-b'],['OpenAI','model-c'],['Luna','luna']]){
+    const recent=Array.from({length:22},(_,n)=>({role:n%2?'assistant':'user',content:'turn '+n}))
+    const chat=JSON.parse(ctx.requestBody(provider,model,recent,'你好',role===1,false,role-2,'','简短、少反问','对话背景'))
+    const scene=JSON.parse(ctx.sceneBody(provider,model,role,partner,[],'简短、少反问','','约好一起散步'))
+    for(const req of [chat,scene]){
+      assert.equal(req.model,model)
+      const intro=req.messages[0]
+      assert.equal(intro.role,'system')
+      assert.ok(intro.content.includes(base)&&intro.content.includes('简短、少反问'))
+      profileTexts.push(intro.content)
+    }
+    prompts.push(chat.messages[0].content)
+    meetings.push(scene.messages[0].content)
+  }
+  assert.equal(new Set(prompts).size,1)
+  assert.equal(new Set(meetings).size,1)
+  if(role===2||role===9)assert.match(meetings[0],/恋人/)
+}
+const lunaScript=source('luna-android.mjs')
+const conversation=vm.runInNewContext('('+lunaScript.slice(lunaScript.indexOf('function conversation('),lunaScript.indexOf('async function talk('))+')')
+const identity=profileTexts.join('\n').slice(0,6500)+'-end'
+const transferred=conversation([{role:'system',content:identity},...Array.from({length:16},()=>({role:'user',content:'old'}))])
+assert.equal(transferred.length,12)
+assert.equal(transferred[0].content,identity)
+console.log('PASS  10 app profiles, direct and encounter prompts invariant across 4 model configurations, full Luna system profile')
+
+
 

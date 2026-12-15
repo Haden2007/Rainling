@@ -373,5 +373,71 @@ await context.send('今天有点累')
 assert.equal(state.get('speech'),cast[0].comfort)
 console.log('PASS  eight character voices, scene boundaries, profile-aware offline answers, per-role history, service reset')
 
+const localNames=vm.runInContext('names',context)
+const profileTexts=[]
+for(let role=0;role<10;role++){
+  const base=context.characterProfile(role)
+  const partner=role===2?9:role===9?2:(role+1)%10
+  assert.ok(base.includes(localNames[role]))
+  const prompts=[]
+  const meetings=[]
+  for(const [provider,model] of [['DeepSeek','model-a'],['DeepSeek','model-b'],['OpenAI','model-c'],['Luna','luna']]){
+    const recent=Array.from({length:22},(_,n)=>({role:n%2?'assistant':'user',content:'turn '+n}))
+    const chat=JSON.parse(context.requestBody(provider,model,recent,'你好',role===1,false,role-2,'','简短、少反问','对话背景'))
+    const scene=JSON.parse(context.sceneBody(provider,model,role,partner,[],'简短、少反问','','约好一起散步'))
+    for(const req of [chat,scene]){
+      assert.equal(req.model,model)
+      const intro=req.messages[0]
+      assert.equal(intro.role,'system')
+      assert.ok(intro.content.includes(base)&&intro.content.includes('简短、少反问'))
+      profileTexts.push(intro.content)
+    }
+    prompts.push(chat.messages[0].content)
+    meetings.push(scene.messages[0].content)
+  }
+  assert.equal(new Set(prompts).size,1)
+  assert.equal(new Set(meetings).size,1)
+  if(role===2||role===9)assert.match(meetings[0],/恋人/)
+}
+const lunaScript=readFileSync(new URL('luna.mjs',import.meta.url),'utf8')
+const conversation=vm.runInNewContext('('+lunaScript.slice(lunaScript.indexOf('function conversation('),lunaScript.indexOf('async function talk('))+')')
+const identity=profileTexts.join('\n').slice(0,6500)+'-end'
+const transferred=conversation([{role:'system',content:identity},...Array.from({length:16},()=>({role:'user',content:'old'}))])
+assert.equal(transferred.length,12)
+assert.equal(transferred[0].content,identity)
+console.log('PASS  10 app profiles, direct and encounter prompts invariant across 4 model configurations, full Luna system profile')
+
+const store=new Map()
+const settings={getSync:(k,d)=>store.get(k)??d, putSync:(k,v)=>store.set(k,v), flushSync(){}}
+context.loadChoices(settings)
+for(let role=0;role<10;role++){
+  state.set('reader',role<2?-1:role-2);state.set('whale',role===1)
+  context.enterVoice(role-2)
+  context.learn(role,role%2?'简短':'少反问')
+  const taste=context.tasteOf(role)
+  let firstPrompt
+  for(const [service,model,key] of [['DeepSeek','alpha','test-only-A'],['DeepSeek','alpha','test-only-B'],['DeepSeek','beta','test-only-B'],['OpenAI','gamma','test-only-C']]){
+    context.configure(service,model,key)
+    assert.equal(call('transcript.length'),0)
+    assert.equal(context.actorId(),role)
+    assert.equal(context.tasteOf(role),taste)
+    await context.send('今天过得怎么样')
+    const payload=JSON.parse(last.extraData)
+    assert.equal(last.header.Authorization,'Bearer '+key)
+    assert.equal(payload.model,model)
+    assert.ok(payload.messages[0].content.includes(context.characterProfile(role)))
+    assert.ok(payload.messages[0].content.includes(taste))
+    assert.equal(payload.messages.length,2)
+    firstPrompt??=payload.messages[0].content
+    assert.equal(payload.messages[0].content,firstPrompt)
+    assert.ok(!last.extraData.includes(key))
+  }
+}
+for(let role=0;role<10;role++)state.delete('taste'+role)
+context.loadChoices(settings)
+for(let role=0;role<10;role++)assert.equal(context.tasteOf(role),role%2?'简短':'少反问')
+console.log('PASS  40 mocked sends, key rotation, model replacement, provider change, local preferences after reload, isolated transcripts')
+
+
 
 

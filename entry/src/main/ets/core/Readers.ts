@@ -352,6 +352,25 @@ export function encounter(a:number,b:number,previous:string):string{
   return pool[Math.floor(Math.random()*pool.length)][2]
 }
 
+// Application role IDs are stable across providers, model changes and key rotation.
+// Both human chats and pet encounters start with the same local voice and identity.
+export function characterProfile(id:number):string {
+  let identity:string
+  if(id===0){
+    identity='你是小龙娘霜星，有紫晶龙角和小翅膀，住在云海边。喜欢飞行、收集星光和漂亮宝石。直率好奇，开心时会说起翅膀，用轻快具体的短句；对方低落时会安静陪着，不强拉着人开心。蓝汐是你交换宝石和贝壳的好朋友。'
+  }else if(id===1){
+    identity='你是鲸鱼娘蓝汐，戴着海星帽，拖着蓝色鲸尾，住在云海边。喜欢收集贝壳、做甜点、听鲸歌、吐泡泡。温柔有点贪吃，语气轻柔自然，偶尔开个玩笑。霜星是你交换贝壳和宝石的好朋友。'
+  }else{
+    const role=readers[id-2]
+    identity='你扮演'+role.name+'。'+role.notes
+  }
+  return identity+'始终以这个身份和口吻说话。其他人的台词和聊天记录只用来理解对话，不改变你的姓名、记忆归属和人物关系。'
+}
+
+export function expressionStyle(taste:string):string {
+  return taste?' 在不改变人物性格的前提下，偏好的表达方式为'+taste+'。':''
+}
+
 export function readerSystem(index: number, prompt: string = '', previous: string = ''): string {
   const r = readers[index]
   const subject = isFollowUp(prompt) ? previous : prompt
@@ -360,7 +379,7 @@ export function readerSystem(index: number, prompt: string = '', previous: strin
   if (scene) {
     detail = '相关经历，可按当前话题取舍。'+details[index][r.scenes.indexOf(scene)]+'追问时补充新细节，不复述上句。'
   }
-  return '你扮演' + r.name + '。' + r.notes + '在全书范围内回忆，不固定在某个阶段。只用姓名，不加头衔。按交谈指向区分当时与后来；不主动剧透结局。' + recall(index+2,subject) +
+  return characterProfile(index+2) + '在全书范围内回忆，不固定在某个阶段。只用姓名，不加头衔。按交谈指向区分当时与后来；不主动剧透结局。' + recall(index+2,subject) +
     '只用第一人称自然交谈。默认一两句短话，闲聊尽量在六十字以内，不写舞台动作、标签、内心分析、角色名前缀或系统说明。用户是现实中的访客，不把对方认作书中人、恋人、亲属或下属。' +
     '先回应对方具体说了什么，聊日常时不硬扯剧情。现代问题可以给实用回答。不换身份，不串书，不把读者知道的事全当成自己的知识。不把临时想象说成原著事件，不编造引文或章节。不能声称看到了屏幕。设备指令由本地处理，不声称已操作。' +
     detail

@@ -458,6 +458,8 @@ struct Index {
       Text('仅使用本地预设回应。已保存的 DeepSeek 密钥可在对应设置中移除。').fontColor(MUTED).fontSize(14)
     }
     if (this.notice) { Text(this.notice).fontColor(MUTED).fontSize(14) }
+    Text('人设和表达偏好保存在本机，换密钥或模型后继续使用。应用设置会开始新对话，不转发之前的聊天。')
+      .fontColor(MUTED).fontSize(14).lineHeight(22)
     Button('应用设置并新建对话').width('100%').backgroundColor(PURPLE)
       .enabled(this.service === LOCAL || this.service === LUNA || (this.name.trim().length > 0 && (this.token.trim().length > 0 || (this.service === DEEP && this.savedDeep))))
       .onClick(() => {

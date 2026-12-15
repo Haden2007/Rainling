@@ -415,6 +415,7 @@ function panel(which){
       help.textContent=s===LOCAL?'使用本机问答，不消耗 API 额度。':s===LUNA?'需要电脑端安卓 Luna 助手及已登录的 Codex。通过 ADB 交换最近 5 轮对话。':'密钥在此设备使用 Android Keystore 加密。联网请求会向所选服务发送最近 5 轮对话，可能消耗额度。'+(s===DEEP?'默认使用 DeepSeek V4.1 Flash。':'')
     }
     select.onchange()
+    elem('p','人设和表达偏好保存在本机，换密钥或模型后继续使用。应用设置会开始新对话，不转发之前的聊天。')
     btn('应用设置并新建对话',()=>{
       const err=Phone.configure(select.value,select.value===LOCAL?'':model.value,token.value.trim())
       if(err){note.textContent=err;return}

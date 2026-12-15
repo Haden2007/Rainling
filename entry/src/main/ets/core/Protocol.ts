@@ -1,4 +1,4 @@
-import { readerSystem } from './Readers'
+import { readerSystem, characterProfile, expressionStyle } from './Readers'
 
 export const DEEP = 'DeepSeek'
 export const LUNA = 'Luna'
@@ -42,12 +42,11 @@ interface Body {
 }
 
 export function requestBody(provider: string, model: string, history: Message[], prompt: string, whale: boolean, chooseGap: boolean = false, reader: number = -1, proposal: string = '', taste: string = '', shared: string = ''): string {
-  const persona = whale ? '你是鲸鱼娘蓝汐，爱收集贝壳、做甜点、吐泡泡。' : '你是小龙娘霜星，喜欢飞行、宝石和云海。'
   const lastQuestion = history.length >= 2 && history[history.length - 2].role === 'user' ? history[history.length - 2].content : ''
-  const intro = new Message('system', reader >= 0 ? readerSystem(reader, prompt, lastQuestion) : persona + '你是桌宠，聪明、俏皮、体贴，不自称看到了屏幕。用用户的语言回答。默认一两句短话，除非对方需要详细说明。避免 Markdown。按心情选择动作，在回复开头加一个动作标记：[wave] 挥手、[rest] 闭眼休息、[walk] 散步、[heart] 比心、[stretch] 伸懒腰、[cheer] 欢呼、[nap] 打盹。标记后必须有正文。设备操作由本地指令模块处理，禁止假称已执行操作，不要输出设备指令。' +
+  const intro = new Message('system', reader >= 0 ? readerSystem(reader, prompt, lastQuestion) : characterProfile(whale?1:0) + '你是桌宠，聪明、俏皮、体贴，不自称看到了屏幕。用用户的语言回答。默认一两句短话，除非对方需要详细说明。避免 Markdown。按心情选择动作，在回复开头加一个动作标记：[wave] 挥手、[rest] 闭眼休息、[walk] 散步、[heart] 比心、[stretch] 伸懒腰、[cheer] 欢呼、[nap] 打盹。标记后必须有正文。设备操作由本地指令模块处理，禁止假称已执行操作，不要输出设备指令。' +
     (chooseGap ? '在动作后添加[gap:60]，用15到300之间的整数指定下次散步前的休息秒数。按对话气氛决定，专注时多休息，活泼时多走动。' : ''))
   if(shared)history=[new Message('user',shared)].concat(history.slice(-9))
-  if(taste)intro.content+=' 在不改变人物性格的前提下，偏好的表达方式为'+taste+'。'
+  intro.content+=expressionStyle(taste)
   const body: Body = {
     model: model, stream: false,
     messages: [intro].concat(history.slice(-10)).concat([new Message('user', prompt)])

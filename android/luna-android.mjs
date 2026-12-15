@@ -34,8 +34,15 @@ for (const s of servers) {
   if (!/^[\w-]+$/.test(s.name)) throw Error('Unknown MCP configuration')
   args.push('-c','mcp_servers.'+s.name+'={command="codex.exe",enabled=false}')
 }
-function talk(messages) {
-  const content=messages.slice(-12).map(m=>({role:m.role,content:String(m.content).slice(0,2200)}))
+function conversation(messages) {
+  // Bound old dialogue separately so a long local profile always reaches Luna intact.
+  const [first,...rest]=messages
+  if(first?.role!=='system'||typeof first.content!=='string'||!first.content.trim())throw Error('Missing local character')
+  const turns=rest.slice(-11).filter(m=>m.role==='user'||m.role==='assistant')
+  return [{role:'system',content:first.content},...turns.map(m=>({role:m.role,content:String(m.content).slice(0,2200)}))]
+}
+async function talk(messages) {
+  const content=conversation(messages)
   return new Promise((resolve,reject)=>{
     const child=spawn(codex,[...args,'-'],{cwd:work,windowsHide:true,stdio:['pipe','pipe','ignore'],timeout:70000})
     let result=''
