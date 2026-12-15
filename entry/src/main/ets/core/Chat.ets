@@ -1,12 +1,18 @@
+import { activeReader, readers, readerReply } from './Readers'
 import { askLuna } from './Luna'
 import { http } from '@kit.NetworkKit'
 import { endpoint, Message, requestBody, readAnswer, explain, LOCAL, localReply, actionOf, spokenPart, LUNA, directPlan, aiInterval } from './Protocol'
 
 export const GREETING = '我叫霜星。要一起去云上散步吗？'
 export function welcome(): string {
+  const reader = activeReader()
+  if (reader >= 0) return readers[reader].greeting
   return AppStorage.get<boolean>('whale') ? '我是蓝汐，来听听海里的悄悄话？' : GREETING
 }
 export let transcript: Message[] = []
+let voice: number = -2
+let books: Map<number, Message[]> = new Map()
+let speakerLine: number = 0
 let provider: string = LOCAL
 let model: string = ''
 let secret: string = ''
@@ -32,7 +38,7 @@ export function checkIdle(): void {
   autoCount++
   if (autoCount >= 4) AppStorage.setOrCreate('activeAI', false)
   AppStorage.setOrCreate('autoCount', autoCount)
-  send('现在是本地时间' + new Date().getHours() + '点。请自主选择一个动作，说一句新的、有趣或温柔的陪伴短句。不要假装知道我在做什么，不超过三十个字。', true)
+  send('现在是本地时间' + new Date().getHours() + '点。说一句新的、有趣或温柔的陪伴短句。不要假装知道我在做什么，不超过三十个字。', true)
 }
 
 export function startIdle(): void {
@@ -51,7 +57,20 @@ function speak(text: string, action: string = 'wave'): void {
   AppStorage.setOrCreate('pulse', ++pulse)
 }
 
+export function enterVoice(next: number): void {
+  const previous = transcript.slice()
+  if (previous.length && previous[previous.length - 1].role === 'user') previous.pop()
+  books.set(voice, previous)
+  voice = next
+  const history = books.get(voice) || []
+  clearChat()
+  transcript = history
+  speakerLine = 0
+  if (history.length) speak(history[history.length - 1].content)
+}
+
 export function clearChat(): void {
+  books.delete(voice)
   generation++
   if (inflight) inflight.destroy()
   inflight = undefined
@@ -63,6 +82,7 @@ export function clearChat(): void {
 }
 
 export function configure(service: string, name: string, key: string): void {
+  books.clear()
   clearChat()
   AppStorage.setOrCreate('activeAI', false)
   provider = service
@@ -74,6 +94,12 @@ export function configure(service: string, name: string, key: string): void {
 
 export function greet(): void {
   if (AppStorage.get<boolean>('busy')) return
+  const reader = activeReader()
+  if (reader >= 0) {
+    const lines = readers[reader].lines
+    speak(lines[speakerLine++ % lines.length])
+    return
+  }
   const lines = AppStorage.get<boolean>('whale') ?
     ['咕噜咕噜，接住这颗小泡泡！','这枚贝壳，留给你听海。','今天也想吃一口蓝莓蛋糕。'] :
     ['角有点痒，轻一点啦。', '藏了颗星星，送你！', '刚才巡逻了一圈，平安无事。', '翅膀准备好啦，随时能起飞！']
@@ -88,8 +114,9 @@ export async function send(text: string, proactive: boolean = false): Promise<vo
   const user = new Message('user', prompt)
   const previous = transcript
   if (!proactive) transcript = previous.concat([user])
+  const reader = activeReader()
   const steps: string[] = proactive ? [] : directPlan(prompt)
-  if (!proactive) speak(steps.length ? '正在操作平板…' : '让我想一想…', 'rest')
+  if (!proactive) speak(steps.length ? '正在操作设备…' : (reader >= 0 ? readers[reader].name + '正在回复…' : '让我想一想…'), 'rest')
   let answer = ''
   let failure = ''
   try {
@@ -97,10 +124,10 @@ export async function send(text: string, proactive: boolean = false): Promise<vo
       answer = await askLuna('', (): boolean => id === generation, steps)
       if (!answer) failure = '没有收到操作结果，请检查 USB 调试和电脑上的桌宠助手。'
     } else if (provider === LOCAL) {
-      answer = localReply(prompt, AppStorage.get<boolean>('whale') === true)
+      answer = reader >= 0 ? readerReply(reader, prompt, speakerLine++) : localReply(prompt, AppStorage.get<boolean>('whale') === true)
     } else if (provider === LUNA) {
       answer = await askLuna(requestBody(provider, model, previous, prompt,
-        AppStorage.get<boolean>('whale') === true, AppStorage.get<boolean>('aiWalk') === true), (): boolean => id === generation)
+        AppStorage.get<boolean>('whale') === true, AppStorage.get<boolean>('aiWalk') === true, reader), (): boolean => id === generation)
       if (!answer) failure = 'Luna 暂时无法连接。请检查电脑上的调试连接和 Codex 登录状态。'
     } else {
       const req = http.createHttp()
@@ -108,7 +135,7 @@ export async function send(text: string, proactive: boolean = false): Promise<vo
       const response = await req.request(endpoint(provider), {
         method: http.RequestMethod.POST,
         header: { 'Content-Type': 'application/json', 'Authorization': 'Bearer ' + secret },
-        extraData: requestBody(provider, model, previous, prompt, AppStorage.get<boolean>('whale') === true, AppStorage.get<boolean>('aiWalk') === true),
+        extraData: requestBody(provider, model, previous, prompt, AppStorage.get<boolean>('whale') === true, AppStorage.get<boolean>('aiWalk') === true, reader),
         expectDataType: http.HttpDataType.STRING, usingCache: false,
         maxRedirects: 0, connectTimeout: 12000, readTimeout: 50000, maxLimit: 1024 * 1024
       })

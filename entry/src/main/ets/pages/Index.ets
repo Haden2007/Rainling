@@ -1,5 +1,8 @@
 import { LengthMetrics } from '@kit.ArkUI'
 import { common } from '@kit.AbilityKit'
+import { Portrait, Library } from './Portrait'
+import { readers, topics } from '../core/Readers'
+import { greet } from '../core/Chat'
 import { Stage, Composer } from './Stage'
 import { applyService, forgetDeep } from '../core/Vault'
 import { roam, sizeFor, resizePet } from '../core/Roam'
@@ -15,6 +18,7 @@ const BLUE = '#286CB2'
 @Entry
 @Component
 struct Index {
+  @StorageLink('reader') reader: number = -1
   @StorageLink('whale') whale: boolean = false
   @StorageLink('savedDeep') savedDeep: boolean = false
   @StorageLink('petPercent') petPercent: number = 100
@@ -65,8 +69,9 @@ struct Index {
   }
 
   private chosen(title: string): boolean {
-    if (title === '龙娘 · 霜星') return !this.whale
-    if (title === '鲸鱼娘 · 蓝汐') return this.whale
+    if (title === '霜星') return this.reader < 0 && !this.whale
+    if (title === '蓝汐') return this.reader < 0 && this.whale
+    if (title === '书中来客') return this.reader >= 0
     return title === this.service
   }
 
@@ -89,7 +94,11 @@ struct Index {
     Column({ space: 14 }) {
       Stack({ alignContent: Alignment.Bottom }) {
         Stack() {
-          Stage({ live: this.front, previewSize: true })
+          if (this.reader >= 0) {
+            Portrait({ index: this.reader, side: sizeFor(this.petPercent) })
+          } else {
+            Stage({ live: this.front, previewSize: true })
+          }
         }.width(sizeFor(this.petPercent)).height(sizeFor(this.petPercent) + 3)
       }.width('100%').height(232).borderRadius(22).clip(true)
         .linearGradient({ angle: 166, colors: [
@@ -112,7 +121,7 @@ struct Index {
             .onClick(() => this.changeSize(value, true))
         })
       }.width('100%').justifyContent(FlexAlign.SpaceBetween)
-      Text('调整立即生效，两只桌宠共用此大小。双击展开的聊天框保持原字号。')
+      Text('调整立即生效，所有角色共用此大小。双击展开的聊天框保持原字号。')
         .fontColor(MUTED).fontSize(14).lineHeight(22)
     }.width('100%').alignItems(HorizontalAlign.Start).padding(16).borderRadius(24).backgroundColor('#FFFFFF')
   }
@@ -181,12 +190,22 @@ struct Index {
       }.width('100%')
       Column({ space: 10 }) {
         Row({ space: 10 }) {
-          this.pill('龙娘 · 霜星', () => { if (this.whale) switchPet(false) })
-          this.pill('鲸鱼娘 · 蓝汐', () => { if (!this.whale) switchPet(true) })
+          this.pill('霜星', () => { if (this.whale || this.reader >= 0) switchPet(false) })
+          this.pill('蓝汐', () => { if (!this.whale || this.reader >= 0) switchPet(true) })
+          this.pill('书中来客', () => { this.panel = '书中来客'; this.scroller.scrollEdge(Edge.Top) })
         }
         Stack() {
           Image($r('app.media.horizon')).width('100%').height('100%').objectFit(ImageFit.Fill)
-          Stage({ live: this.front && this.panel === '' })
+          if (this.reader >= 0) {
+            Column({ space: 4 }) {
+              Portrait({ index: this.reader, side: 154 }).onClick(() => greet())
+              Text(readers[this.reader].name + '  ·  ' + readers[this.reader].title)
+                .fontSize(17).fontWeight(FontWeight.Bold).fontColor(readers[this.reader].accent)
+              Text(readers[this.reader].era).fontSize(12).fontColor('#51445D')
+            }
+          } else {
+            Stage({ live: this.front && this.panel === '' })
+          }
         }.width('100%').height(203)
         Scroll() {
           Text(this.speech).fontSize(15).lineHeight(22).fontColor(INK)
@@ -194,19 +213,30 @@ struct Index {
         }.width('92%').constraintSize({ maxHeight: 104 }).backgroundColor('#EEFFFFFF').borderRadius(18)
       }.width('100%').padding({ top: 16, bottom: 15 }).borderRadius(28)
         .linearGradient({ angle: 166, colors: [
-          [this.whale ? '#9CD7F8' : '#C1B6F4', 0], [this.whale ? '#E2F9FF' : '#F2E2F8', 0.62], ['#FFF1DF', 1]
+          [this.reader >= 0 ? readers[this.reader].tint : (this.whale ? '#9CD7F8' : '#C1B6F4'), 0], [this.whale ? '#E2F9FF' : '#F2E2F8', 0.62], ['#FFF1DF', 1]
         ] })
       Row() {
-        Text('自动散步').fontSize(15).fontColor(INK)
-        Toggle({ type: ToggleType.Switch, isOn: this.walk }).selectedColor(this.whale ? BLUE : PURPLE)
-          .onChange((value) => { this.walk = value }).scale({ x: 0.86, y: 0.86 })
-        Blank()
-        this.pill(this.aiWalk ? 'AI 节奏' : '间隔 ' + this.gap + ' 秒', () => {
-          this.selection = this.gap
-          this.panel = '散步节奏'
-        })
-        Blank().width(6).layoutWeight(0)
-        this.pill('换装', () => { this.panel = '换装' })
+        if (this.reader >= 0) {
+          Button(topics[this.reader]).fontSize(14).fontColor(readers[this.reader].accent)
+            .backgroundColor(readers[this.reader].tint).height(36).padding({ left: 12, right: 12 })
+            .onClick(() => {
+              AppStorage.setOrCreate('fromPet', false)
+              send(topics[this.reader])
+            })
+          Blank()
+          this.pill('切换人物', () => { this.panel = '书中来客' })
+        } else {
+          Text('自动散步').fontSize(15).fontColor(INK)
+          Toggle({ type: ToggleType.Switch, isOn: this.walk }).selectedColor(this.whale ? BLUE : PURPLE)
+            .onChange((value) => { this.walk = value }).scale({ x: 0.86, y: 0.86 })
+          Blank()
+          this.pill(this.aiWalk ? 'AI 节奏' : '间隔 ' + this.gap + ' 秒', () => {
+            this.selection = this.gap
+            this.panel = '散步节奏'
+          })
+          Blank().width(6).layoutWeight(0)
+          this.pill('换装', () => { this.panel = '换装' })
+        }
         Blank().width(8).layoutWeight(0)
         this.pill('记录', () => { this.panel = '记录'; this.refresh() })
       }.width('100%')
@@ -221,12 +251,13 @@ struct Index {
             .enabled(this.autoCount < 4).onChange((value) => { this.activeAI = value })
         }.width('100%')
       }
-      Button(this.floating === 'off' ? '放到桌面散步' : this.floating === 'starting' ? '正在开启…' : '收回桌宠')
+      Button(this.floating === 'off' ? (this.reader >= 0 ? '放到桌面' : '放到桌面散步') : this.floating === 'starting' ? '正在开启…' : '收回桌宠')
         .width('100%').height(50).fontSize(17).fontWeight(FontWeight.Bold)
         .backgroundColor(this.whale ? BLUE : PURPLE).fontColor('#FFFFFF')
         .onClick(() => roam(this.contextOfPage(), this.getUIContext().vp2px(100) / 100))
-      Text(this.floatHint || (this.floating === 'on' ? '已开启，回到桌面后也能一起散步。' :
-        '单击做动作，双击聊天，点外侧收起。长按拖动，松手后沿新高度散步。'))
+      Text(this.floatHint || (this.reader >= 0 ? '轻触看台词，双击聊天，长按拖动。点外侧收起对话。' :
+        (this.floating === 'on' ? '已开启，回到桌面后也能一起散步。' :
+        '单击做动作，双击聊天，点外侧收起。长按拖动，松手后沿新高度散步。')))
         .fontSize(12).fontColor(MUTED).textAlign(TextAlign.Center).lineHeight(18)
     }.width('100%')
   }
@@ -307,7 +338,7 @@ struct Index {
   @Builder
   history() {
     if (!this.messages.length) {
-      Text('这里还没有消息。切换角色或服务会新建对话。').fontColor(MUTED).fontSize(14)
+      Text('这里还没有消息。每个角色各自保留本次会话。').fontColor(MUTED).fontSize(14)
     } else {
       this.pill('清空本次对话', () => clearChat())
       ForEach(this.messages, (entry: Message) => {
@@ -336,7 +367,9 @@ struct Index {
       }
       Scroll(this.scroller) {
         Column({ space: 16 }) {
-          if (this.panel === '桌宠大小') {
+          if (this.panel === '书中来客') {
+            Library({ done: () => { this.close(); this.scroller.scrollEdge(Edge.Top) } })
+          } else if (this.panel === '桌宠大小') {
             this.sizePanel()
           } else if (this.panel === '散步节奏') {
             this.pace()

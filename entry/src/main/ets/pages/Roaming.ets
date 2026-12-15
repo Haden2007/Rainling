@@ -1,3 +1,7 @@
+import { Portrait } from './Portrait'
+import { greet } from '../core/Chat'
+import { switchReader } from '../core/Skin'
+import { readers } from '../core/Readers'
 import { Stage, Composer } from './Stage'
 import { expand, dismiss, startDrag, drag, bottom } from '../core/Roam'
 import { switchPet } from '../core/Skin'
@@ -6,6 +10,7 @@ import { send, GREETING } from '../core/Chat'
 @Entry
 @Component
 struct Roaming {
+  @StorageLink('reader') reader: number = -1
   @StorageLink('touchPose') touchPose: number = 0
   @StorageLink('pressed') pressed: boolean = false
   @StorageLink('petSide') petSide: number = 108
@@ -92,11 +97,18 @@ struct Roaming {
       } else if (this.expanded) {
         Column({ space: 6 }) {
           Row() {
-            Text(this.whale ? '换龙娘' : '换鲸娘').fontColor('#413169').fontSize(13)
-              .onClick(() => switchPet(!this.whale))
-            Blank()
-            Text(this.walk ? '停下' : '散步').fontColor('#413169').fontSize(13)
-              .onClick(() => { this.walk = !this.walk })
+            if (this.reader >= 0) {
+              Text(readers[this.reader].name).fontColor(readers[this.reader].accent).fontSize(13)
+              Blank()
+              Text('下一位').fontSize(13).fontColor('#413169')
+                .onClick(() => switchReader((this.reader + 1) % readers.length))
+            } else {
+              Text(this.whale ? '换龙娘' : '换鲸娘').fontColor('#413169').fontSize(13)
+                .onClick(() => switchPet(!this.whale))
+              Blank()
+              Text(this.walk ? '停下' : '散步').fontColor('#413169').fontSize(13)
+                .onClick(() => { this.walk = !this.walk })
+            }
             Blank()
             Text('贴底').fontColor('#413169').fontSize(13).onClick(() => bottom())
             Blank()
@@ -111,7 +123,11 @@ struct Roaming {
         }.width('100%').height(134).backgroundColor('#F9F8F5FF').padding(10).borderRadius(18)
       }
       Stack() {
-        Stage({ roaming: true }).hitTestBehavior(HitTestMode.None)
+        if (this.reader >= 0) {
+          Portrait({ index: this.reader, side: this.petSide }).hitTestBehavior(HitTestMode.None)
+        } else {
+          Stage({ roaming: true }).hitTestBehavior(HitTestMode.None)
+        }
       }.width(this.petSide).height(this.petSide)
       .translate({ x: this.petShift })
       .onTouch((event: TouchEvent) => this.touch(event))
@@ -123,7 +139,10 @@ struct Roaming {
         }),
         TapGesture({ count: 1 }).onAction(() => {
           this.pressed = false
-          this.touchPose++
+          if (this.reader >= 0) {
+            greet()
+            if (!this.expanded) this.announce()
+          } else this.touchPose++
         })
       ))
     }.width('100%').height('100%').backgroundColor(Color.Transparent)

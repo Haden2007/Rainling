@@ -3,7 +3,8 @@ import { fileIo as fs, picker, fileUri } from '@kit.CoreFileKit'
 import { image } from '@kit.ImageKit'
 import { preferences } from '@kit.ArkData'
 import { sheetRows } from './Motion'
-import { clearChat } from './Chat'
+import { enterVoice } from './Chat'
+import { readers } from './Readers'
 
 let prefs: preferences.Preferences | undefined
 let directory: string = ''
@@ -19,7 +20,9 @@ export function loadSkin(ctx: common.UIAbilityContext): void {
     AppStorage.setOrCreate('petPercent', prefs.getSync('petPercent', 100) as number)
     AppStorage.setOrCreate('walkGap', prefs.getSync('walkGap', 45) as number)
     AppStorage.setOrCreate('aiWalk', prefs.getSync('aiWalk', false) as boolean)
-    switchPet(prefs.getSync('whaleActive', false) as boolean)
+    const reader = prefs.getSync('reader', -1) as number
+    if (reader >= 0 && reader < readers.length) switchReader(reader)
+    else switchPet(prefs.getSync('whaleActive', false) as boolean)
   } catch (_) { switchPet(false) }
 }
 
@@ -52,13 +55,25 @@ function display(whale: boolean): void {
 }
 
 export function switchPet(whale: boolean): void {
+  AppStorage.setOrCreate('reader', -1)
   AppStorage.setOrCreate('whale', whale)
   try {
+    prefs?.putSync('reader', -1)
     prefs?.putSync('whaleActive', whale)
     prefs?.flushSync()
   } catch (_) { console.warn('Unable to persist selection') }
   display(whale)
-  clearChat()
+  enterVoice(whale ? -1 : -2)
+}
+
+export function switchReader(index: number): void {
+  if (!Number.isInteger(index) || index < 0 || index >= readers.length) return
+  AppStorage.setOrCreate('reader', index)
+  try {
+    prefs?.putSync('reader', index)
+    prefs?.flushSync()
+  } catch (_) {}
+  enterVoice(index)
 }
 
 function replace(whale: boolean, file: string): void {

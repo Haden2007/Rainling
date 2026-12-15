@@ -20,7 +20,7 @@ const context = vm.createContext({
   }},
   Date:class extends Date {static now(){return t}}
 })
-vm.runInContext(['Motion.ts','Protocol.ts','Chat.ets'].map(js).join('\n'), context)
+vm.runInContext(['Motion.ts','Readers.ts','Protocol.ts','Chat.ets'].map(js).join('\n'), context)
 const call = expression => vm.runInContext(expression, context)
 for(const custom of [true,false]) {
   const pet=call('new Motion()')
@@ -208,5 +208,39 @@ onOutside()
 await flush()
 assert.equal(rect.y+rect.h,feet)
 console.log('PASS  resize from 60% to 200%, center and baseline, rescaled chat bounds')
+const cast=call('readers')
+assert.equal(cast.length,6)
+assert.equal(new Set(cast.map(r=>r.name)).size,6)
+for (let i=0;i<cast.length;i++) {
+  state.set('reader',i)
+  context.enterVoice(i)
+  const r=cast[i]
+  assert.equal(state.get('speech'),r.greeting)
+  assert.equal(call('transcript.length'),0)
+  const topic=call('topics['+i+']')
+  assert.equal(context.readerReply(i,topic,0),r.answer)
+  assert.ok(context.readerReply(i,'你是谁',0).includes(r.name))
+  const system=JSON.parse(context.requestBody('DeepSeek','deepseek-flash',[],topic,true,true,i)).messages[0].content
+  assert.ok(system.includes(r.name)&&system.includes(r.era)&&system.includes(r.notes))
+  assert.doesNotMatch(system,/蓝汐|霜星|\[gap:|\[walk\]/)
+  answer=r.answer
+  await context.send(topic)
+  assert.equal(state.get('speech'),r.answer)
+  assert.equal(JSON.parse(last.extraData).messages.length,2)
+}
+for(let i=0;i<cast.length;i++){
+  state.set('reader',i)
+  context.enterVoice(i)
+  assert.equal(call('transcript.length'),2)
+  assert.equal(state.get('speech'),cast[i].answer)
+}
+context.configure('离线','','')
+state.set('reader',0)
+context.enterVoice(0)
+assert.equal(call('transcript.length'),0)
+await context.send('今天有点累')
+assert.equal(state.get('speech'),cast[0].comfort)
+console.log('PASS  six character voices, scene boundaries, profile-aware offline answers, per-role history, service reset')
+
 
 

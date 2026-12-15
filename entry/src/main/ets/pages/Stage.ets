@@ -129,6 +129,8 @@ export struct Stage {
 export struct Composer {
   @Prop small: boolean = false
   @StorageLink('busy') busy: boolean = false
+  @StorageLink('reader') @Watch('discardText') reader: number = -1
+  private discardText(): void { this.text = '' }
   @StorageLink('draft') draft: string = ''
   @State text: string = ''
   aboutToAppear(): void { if (this.small) this.text = this.draft }
