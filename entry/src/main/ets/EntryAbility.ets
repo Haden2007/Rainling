@@ -1,15 +1,15 @@
 import { UIAbility } from '@kit.AbilityKit'
 import { window } from '@kit.ArkUI'
 import { initBridge } from './core/Luna'
-import { LUNA, defaultModel } from './core/Protocol'
-import { startIdle, stopIdle, configure } from './core/Chat'
+import { restoreService } from './core/Vault'
+import { startIdle, stopIdle } from './core/Chat'
 import { loadSkin } from './core/Skin'
 import { dismiss } from './core/Roam'
 
 export default class EntryAbility extends UIAbility {
   onWindowStageCreate(stage: window.WindowStage): void {
     loadSkin(this.context)
-    if (initBridge(this.context.cacheDir)) configure(LUNA, defaultModel(LUNA), '')
+    restoreService(this.context, initBridge(this.context.cacheDir))
     startIdle()
     try {
       stage.loadContent('pages/Index').catch(() => { console.error('Failed to load home page') })

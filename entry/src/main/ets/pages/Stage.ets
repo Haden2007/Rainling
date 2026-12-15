@@ -7,9 +7,12 @@ import { greet } from '../core/Chat'
 @Component
 export struct Stage {
   @Prop roaming: boolean = false
+  @Prop previewSize: boolean = false
   @StorageLink('expanded') expanded: boolean = false
   @StorageLink('dragging') dragging: boolean = false
   @Prop @Watch('sync') live: boolean = true
+  @StorageLink('petSide') @Watch('alignPet') petSide: number = 108
+  private alignPet(): void { if (this.roaming) this.motion.x = progress() }
   @StorageLink('walkGap') gap: number = 45
   @StorageLink('aiWalk') aiWalk: boolean = false
   @StorageLink('aiGap') aiGap: number = 0
@@ -116,7 +119,7 @@ export struct Stage {
     .width('100%').height('100%').clip(true)
     .onAreaChange((_, area) => {
       this.trackWidth = Number(area.width)
-      this.side = Math.max(1, Math.floor(Math.min(this.trackWidth * (this.roaming ? 1 : 0.68), Number(area.height) - 3, 220)))
+      this.side = Math.max(1, Math.floor(Math.min(this.trackWidth * ((this.roaming || this.previewSize) ? 1 : 0.68), Number(area.height) - 3, 220)))
       this.update()
     })
   }

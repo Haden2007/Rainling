@@ -18,6 +18,33 @@ let targetY: number = 0
 let originX: number = 0
 let originY: number = 0
 export const PET_SIZE = 108
+let sizeVP: number = PET_SIZE
+let resizeTimer: number = -1
+
+export function sizeFor(percent: number): number {
+  return Math.round(PET_SIZE * limit(percent, 60, 200) / 100)
+}
+
+// Coalesce slider updates and preserve both the horizontal center and the sole height.
+export function resizePet(percent: number): void {
+  const next = sizeFor(percent)
+  clearTimeout(resizeTimer)
+  if (!pet) return
+  if (changing || moving) {
+    resizeTimer = setTimeout(() => resizePet(percent), 32)
+    return
+  }
+  if (next === sizeVP) return
+  changing = true
+  const old = length
+  sizeVP = next
+  length = Math.round(sizeVP * scale)
+  x = limit(x + (old - length) / 2, 0, screenW - length)
+  y = pinned ? limit(y + old - length, 0, ground()) : ground()
+  layout(panel, AppStorage.get<boolean>('bubble') === true).catch(() => {
+    AppStorage.setOrCreate('floatHint', '调整大小失败，请收回后重新开启。')
+  }).finally(() => { changing = false })
+}
 
 function limit(value: number, lo: number, hi: number): number {
   return Math.round(Math.max(lo, Math.min(hi, value)))
@@ -29,7 +56,7 @@ function measure(): void {
     screenW = screen.width
     screenH = screen.height
   } catch (_) { throw new Error('Display unavailable') }
-  length = Math.round(PET_SIZE * scale)
+  length = Math.round(sizeVP * scale)
 }
 
 export function track(): number {
@@ -96,20 +123,21 @@ async function layout(open: boolean, bubble: boolean = false): Promise<void> {
   if (!pet) return
   measure()
   const width = open ? Math.min(screenW, Math.round(268 * scale)) : length
-  const height = open ? Math.min(screenH, Math.round((bubble ? 198 : 242) * scale)) : length
+  const height = open ? Math.min(screenH, length + Math.round((bubble ? 90 : 134) * scale)) : length
   x = limit(x, 0, screenW - length)
   y = limit(y, 0, ground())
   const left = limit(x - (width - length) / 2, 0, screenW - width)
   const minimum = open ? Math.min(36 * scale, screenH - height) : 0
   const top = limit(y - (height - length), minimum, screenH - height)
   try {
-    if (open) await pet.moveWindowTo(left, limit(top, 0, screenH - length))
+    if (open || left < targetX || top < targetY) await pet.moveWindowTo(left, limit(top, 0, screenH - length))
     await pet.resize(width, height)
     await pet.moveWindowTo(left, top)
     await pet.setWindowFocusable(open && !bubble)
   } catch (e) { throw new Error(String((e as BusinessError).code)) }
   targetX = x
   targetY = y
+  AppStorage.setOrCreate('petSide', sizeVP)
   AppStorage.setOrCreate('tailX', limit((x - left + length / 2) / scale - 6, 16, width / scale - 28))
   AppStorage.setOrCreate('petShift', open ? (x - left - (width - length) / 2) / scale : 0)
   AppStorage.setOrCreate('bubble', bubble)
@@ -126,6 +154,7 @@ export async function expand(open: boolean, bubble: boolean = false): Promise<vo
 }
 
 export async function dismiss(): Promise<void> {
+  clearTimeout(resizeTimer)
   try { display.off('change', rotateScreen) } catch (_) {}
   const old = pet
   pet = undefined
@@ -147,6 +176,7 @@ export async function roam(ctx: common.UIAbilityContext, density: number): Promi
   AppStorage.setOrCreate('floating', 'starting')
   try {
     pinned = false
+    sizeVP = sizeFor(AppStorage.get<number>('petPercent') || 100)
     scale = density
     measure()
     x = Math.round((screenW - length) * 0.72)

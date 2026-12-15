@@ -143,6 +143,7 @@ const win={
   setWindowBackgroundColor(){},setWindowShadowRadius(){},on(_,cb){onOutside=cb}
 }
 const ui=vm.createContext({
+  clearTimeout,setTimeout,
   AppStorage:context.AppStorage,
   display:{getDefaultDisplaySync:()=>screen,on(_,cb){onDisplay=cb}},
   window:{WindowType:{TYPE_FLOAT:1},createWindow:async()=>win}
@@ -186,4 +187,26 @@ ui.bottom()
 await flush()
 assert.equal(rect.y+rect.h,2800)
 console.log('PASS  four corners, panel containment and restore, refresh, rotation, retained walk height, bottom reset')
+for(const [percent,length] of [[60,163],[200,540],[150,405],[100,270]]) {
+  ui.resizePet(percent)
+  await flush()
+  assert.equal(rect.w,length)
+  assert.equal(rect.y+rect.h,2800)
+}
+ui.startDrag(rect.x/2.5,rect.y/2.5)
+ui.drag(500,510)
+await flush()
+const feet=rect.y+rect.h
+const center=rect.x+rect.w/2
+ui.resizePet(200)
+await flush()
+assert.equal(rect.y+rect.h,feet)
+assert.equal(rect.x+rect.w/2,center)
+await ui.expand(true)
+assert.equal(rect.h,540+335)
+onOutside()
+await flush()
+assert.equal(rect.y+rect.h,feet)
+console.log('PASS  resize from 60% to 200%, center and baseline, rescaled chat bounds')
+
 

@@ -12,7 +12,7 @@ if ((& $hdc -t $Serial shell echo ready) -notcontains 'ready') {
   throw 'USB debugging is not ready. Unlock the tablet and reconnect the USB cable.'
 }
 if ($Update) {
-  $file=Join-Path $PSScriptRoot 'dist\Rainling-1.2.0-tablet-signed.hap'
+  $file=Join-Path $PSScriptRoot 'dist\Rainling-1.3.0-tablet-signed.hap'
   if (!(Test-Path -LiteralPath $file)) {
     $file=Join-Path $PSScriptRoot 'entry\build\default\outputs\default\entry-default-signed.hap'
   }

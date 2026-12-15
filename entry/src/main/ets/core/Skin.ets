@@ -16,10 +16,18 @@ export function loadSkin(ctx: common.UIAbilityContext): void {
   directory = ctx.filesDir
   try {
     prefs = preferences.getPreferencesSync(ctx, { name: 'costumes' })
+    AppStorage.setOrCreate('petPercent', prefs.getSync('petPercent', 100) as number)
     AppStorage.setOrCreate('walkGap', prefs.getSync('walkGap', 45) as number)
     AppStorage.setOrCreate('aiWalk', prefs.getSync('aiWalk', false) as boolean)
     switchPet(prefs.getSync('whaleActive', false) as boolean)
   } catch (_) { switchPet(false) }
+}
+
+export function saveSize(percent: number): void {
+  try {
+    prefs?.putSync('petPercent', percent)
+    prefs?.flushSync()
+  } catch (_) {}
 }
 
 export function setPace(gap: number, ai: boolean): void {

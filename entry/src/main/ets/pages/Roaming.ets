@@ -8,6 +8,7 @@ import { send, GREETING } from '../core/Chat'
 struct Roaming {
   @StorageLink('touchPose') touchPose: number = 0
   @StorageLink('pressed') pressed: boolean = false
+  @StorageLink('petSide') petSide: number = 108
   @StorageLink('petShift') petShift: number = 0
   private hold: number = -1
   private finger: number = -1
@@ -111,7 +112,7 @@ struct Roaming {
       }
       Stack() {
         Stage({ roaming: true }).hitTestBehavior(HitTestMode.None)
-      }.width(108).height(108)
+      }.width(this.petSide).height(this.petSide)
       .translate({ x: this.petShift })
       .onTouch((event: TouchEvent) => this.touch(event))
       .priorityGesture(GestureGroup(GestureMode.Exclusive,

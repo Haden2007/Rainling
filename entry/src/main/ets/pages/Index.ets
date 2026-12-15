@@ -1,9 +1,10 @@
 import { LengthMetrics } from '@kit.ArkUI'
 import { common } from '@kit.AbilityKit'
 import { Stage, Composer } from './Stage'
-import { roam } from '../core/Roam'
-import { setPace, importSkin, resetSkin, switchPet } from '../core/Skin'
-import { clearChat, configure, GREETING, send, transcript } from '../core/Chat'
+import { applyService, forgetDeep } from '../core/Vault'
+import { roam, sizeFor, resizePet } from '../core/Roam'
+import { saveSize, setPace, importSkin, resetSkin, switchPet } from '../core/Skin'
+import { clearChat, GREETING, send, transcript } from '../core/Chat'
 import { defaultModel, DEEP, GPT, LOCAL, LUNA, Message } from '../core/Protocol'
 
 const INK = '#302A49'
@@ -15,6 +16,8 @@ const BLUE = '#286CB2'
 @Component
 struct Index {
   @StorageLink('whale') whale: boolean = false
+  @StorageLink('savedDeep') savedDeep: boolean = false
+  @StorageLink('petPercent') petPercent: number = 100
   @StorageLink('front') front: boolean = true
   @StorageLink('walkGap') gap: number = 45
   @StorageLink('aiWalk') aiWalk: boolean = false
@@ -48,6 +51,7 @@ struct Index {
   }
 
   private close(): void {
+    if (this.panel === '桌宠大小') saveSize(this.petPercent)
     if (this.panel === '散步节奏') setPace(this.selection, this.aiWalk)
     this.token = ''
     this.notice = ''
@@ -72,6 +76,45 @@ struct Index {
       .fontColor(this.chosen(title) ? '#FFFFFF' : INK).height(36).padding({ left: 11, right: 11 })
       .backgroundColor(this.chosen(title) ? (this.whale ? BLUE : PURPLE) : '#FFFFFFFF')
       .onClick(action)
+  }
+
+  private changeSize(value: number, commit: boolean): void {
+    this.petPercent = Math.max(60, Math.min(200, Math.round(value)))
+    resizePet(this.petPercent)
+    if (commit) saveSize(this.petPercent)
+  }
+
+  @Builder
+  sizePanel() {
+    Column({ space: 14 }) {
+      Stack({ alignContent: Alignment.Bottom }) {
+        Stack() {
+          Stage({ live: this.front, previewSize: true })
+        }.width(sizeFor(this.petPercent)).height(sizeFor(this.petPercent) + 3)
+      }.width('100%').height(232).borderRadius(22).clip(true)
+        .linearGradient({ angle: 166, colors: [
+          [this.whale ? '#A8D9FF' : '#D5CAFF', 0], ['#FFF1DF', 1]
+        ] })
+      Row() {
+        Text('桌宠大小').fontSize(16).fontColor(INK)
+        Blank()
+        Text(this.petPercent + '%').fontSize(22).fontWeight(FontWeight.Bold)
+          .fontColor(this.whale ? BLUE : PURPLE)
+      }.width('100%')
+      Slider({ value: this.petPercent, min: 60, max: 200, step: 5 })
+        .selectedColor(this.whale ? BLUE : PURPLE)
+        .onChange((value, mode) => this.changeSize(value, mode === SliderChangeMode.End || mode === SliderChangeMode.Click))
+      Row() {
+        ForEach([60, 100, 150, 200], (value: number) => {
+          Button(value === 100 ? '原大小' : value + '%').height(34).fontSize(14)
+            .backgroundColor(this.petPercent === value ? (this.whale ? BLUE : PURPLE) : '#EEEAF9')
+            .fontColor(this.petPercent === value ? Color.White : INK)
+            .onClick(() => this.changeSize(value, true))
+        })
+      }.width('100%').justifyContent(FlexAlign.SpaceBetween)
+      Text('调整立即生效，两只桌宠共用此大小。双击展开的聊天框保持原字号。')
+        .fontColor(MUTED).fontSize(14).lineHeight(22)
+    }.width('100%').alignItems(HorizontalAlign.Start).padding(16).borderRadius(24).backgroundColor('#FFFFFF')
   }
 
   @Builder
@@ -124,9 +167,12 @@ struct Index {
       Row() {
         Column({ space: 3 }) {
           Text('云海桌宠').fontSize(25).fontWeight(FontWeight.Bold).fontColor(INK)
-          Text(this.provider === LOCAL ? '离线陪伴' : this.provider + '  ·  ' + this.model)
+          Text(this.provider === LOCAL ? '离线陪伴' : (this.provider === DEEP && this.model === defaultModel(DEEP) ?
+            'DeepSeek V4.1 Flash' : this.provider + '  ·  ' + this.model))
             .fontColor(MUTED).fontSize(12).maxLines(1).textOverflow({ overflow: TextOverflow.Ellipsis })
         }.alignItems(HorizontalAlign.Start).layoutWeight(1)
+        this.pill('大小', () => { this.panel = '桌宠大小' })
+        Blank().width(6).layoutWeight(0)
         this.pill('聊天设置', () => {
           this.service = this.provider === LOCAL ? DEEP : this.provider
           this.name = this.model || defaultModel(this.service)
@@ -205,21 +251,38 @@ struct Index {
       Text('通过本机调试通道发送本次消息和最近 5 轮对话。需要保持平板或模拟器与电脑连接，使用电脑上的 Codex 账号额度，无需填写密钥。')
         .fontColor(MUTED).fontSize(14).lineHeight(22)
     } else if (this.service !== LOCAL) {
-      Text('模型名称').fontColor(INK)
+      Text(this.service === DEEP && this.name === defaultModel(DEEP) ? '模型名称 · DeepSeek V4.1 Flash' : '模型名称').fontColor(INK)
       TextInput({ text: this.name }).fontColor(INK).backgroundColor('#FFFFFF').maxLength(120)
         .onChange((value) => { this.name = value })
       Text('API Key').fontColor(INK)
-      TextInput({ text: this.token, placeholder: '输入本次使用的密钥' })
+      TextInput({ text: this.token, placeholder: this.service === DEEP && this.savedDeep ? '已加密保存 · 留空沿用，输入可更换' : '输入 API Key' })
         .fontColor(INK).backgroundColor('#FFFFFF').type(InputType.Password).enableAutoFill(false)
         .onChange((value) => { this.token = value })
-      Text('发送时会将消息和最近 5 轮对话发往所选服务商，可能产生 API 费用。密钥仅保留在本次应用进程中。只在自己的设备上使用。')
+      if (this.service === DEEP && this.savedDeep) {
+        Button('移除已保存的密钥').fontSize(14).fontColor('#9D4252').backgroundColor('#FFF0F2')
+          .onClick(() => {
+            try {
+              forgetDeep()
+              this.token = ''
+              this.notice = '已移除 DeepSeek 密钥。'
+            } catch (_) { this.notice = '未能移除，请解锁设备后重试。' }
+          })
+      }
+      Text('发送时会将消息和最近 5 轮对话发往所选服务商，可能产生 API 费用。' +
+        (this.service === DEEP ? '密钥由系统在本机加密保存，不跨设备同步。' : '密钥仅在本次应用进程中使用。'))
         .fontColor(MUTED).fontSize(14).lineHeight(22)
     } else {
-      Text('无需联网，提供本地预设回应，并清除当前密钥。').fontColor(MUTED).fontSize(14)
+      Text('仅使用本地预设回应。已保存的 DeepSeek 密钥可在对应设置中移除。').fontColor(MUTED).fontSize(14)
     }
+    if (this.notice) { Text(this.notice).fontColor(MUTED).fontSize(14) }
     Button('应用设置并新建对话').width('100%').backgroundColor(PURPLE)
-      .enabled(this.service === LOCAL || this.service === LUNA || (this.name.trim().length > 0 && this.token.trim().length > 0))
-      .onClick(() => { configure(this.service, this.name, this.token); this.close() })
+      .enabled(this.service === LOCAL || this.service === LUNA || (this.name.trim().length > 0 && (this.token.trim().length > 0 || (this.service === DEEP && this.savedDeep))))
+      .onClick(() => {
+        try {
+          applyService(this.service, this.name, this.token)
+          this.close()
+        } catch (_) { this.notice = '设置未生效，请检查密钥格式及设备解锁状态。' }
+      })
   }
 
   @Builder
@@ -273,7 +336,9 @@ struct Index {
       }
       Scroll(this.scroller) {
         Column({ space: 16 }) {
-          if (this.panel === '散步节奏') {
+          if (this.panel === '桌宠大小') {
+            this.sizePanel()
+          } else if (this.panel === '散步节奏') {
             this.pace()
           } else if (this.panel === '聊天设置') {
             this.settings()
@@ -287,7 +352,9 @@ struct Index {
         }.alignItems(HorizontalAlign.Start).width('100%').padding({ top: 6, bottom: 12 })
       }.width('100%').constraintSize({ maxWidth: 560 }).layoutWeight(1).align(Alignment.Top).scrollBar(BarState.Off)
       if (!this.panel || this.panel === '记录') {
-        Composer({ onSend: (text: string) => { send(text) } }).constraintSize({ maxWidth: 560 })
+        Stack() {
+          Composer({ onSend: (text: string) => { send(text) } })
+        }.width('100%').constraintSize({ maxWidth: 560 })
       }
     }.width('100%').height('100%').backgroundColor('#F6F4FC')
       .padding({ top: 20, bottom: 16, left: 18, right: 18 })
