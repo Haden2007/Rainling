@@ -278,27 +278,53 @@ for (let i=0;i<cast.length;i++) {
   const r=cast[i]
   assert.equal(state.get('speech'),r.greeting)
   assert.equal(call('transcript.length'),0)
-  const topic=call('topics['+i+']')
-  assert.equal(context.readerReply(i,topic,0),r.answer)
+  assert.equal(r.scenes.length,7)
+  assert.equal(new Set(r.scenes.map(s=>s.question)).size,7)
+  for(const s of r.scenes){
+    const history=[{role:'user',content:s.question},{role:'assistant',content:s.reply}]
+    assert.equal(context.readerReply(i,s.question,0),s.reply,s.question)
+    assert.equal(context.readerReply(i,'然后呢？',0,s.question),s.follow,s.question)
+    assert.ok(context.readerSystem(i,s.question).includes(s.reply),s.question)
+    const continued=JSON.parse(context.requestBody('DeepSeek','deepseek-flash',history,'为什么？',false,false,i))
+    assert.ok(continued.messages[0].content.includes(s.follow))
+    assert.equal(context.directPlan(s.question).length,0)
+    assert.equal(context.suggestedApp(s.question),'')
+  }
+  assert.equal(context.readerReply(i,'晚安',0),r.rest)
+  assert.equal(context.readerReply(i,'我睡不着',0),r.comfort)
+  assert.ok(context.readerIdle(i,2).includes(r.lines[2]))
+  const topic=r.scenes[0].question
   assert.ok(context.readerReply(i,'你是谁',0).includes(r.name))
   const system=JSON.parse(context.requestBody('DeepSeek','deepseek-flash',[],topic,true,true,i)).messages[0].content
   assert.ok(system.includes(r.name)&&system.includes(r.era)&&system.includes(r.notes))
   assert.doesNotMatch(system,/蓝汐|霜星|\[gap:|\[walk\]/)
-  answer=r.answer
+  answer=r.scenes[0].reply
   await context.send(topic)
-  assert.equal(state.get('speech'),r.answer)
+  assert.equal(state.get('speech'),r.scenes[0].reply)
   assert.equal(JSON.parse(last.extraData).messages.length,2)
 }
 for(let i=0;i<cast.length;i++){
   state.set('reader',i)
   context.enterVoice(i)
   assert.equal(call('transcript.length'),2)
-  assert.equal(state.get('speech'),cast[i].answer)
+  assert.equal(state.get('speech'),cast[i].scenes[0].reply)
 }
 context.configure('离线','','')
 state.set('reader',0)
 context.enterVoice(0)
 assert.equal(call('transcript.length'),0)
+await context.send('千锻要敲一千下吗？')
+assert.match(state.get('speech'),/质变/)
+await context.send('然后呢')
+assert.match(state.get('speech'),/沉银/)
+for(const [i,text,pattern] of [[0,'娜儿是谁',/妹妹/],[1,'娜儿是谁',/都曾是我/],[1,'娜儿打赌谁赢了',/认了输/],[1,'打赌时娜儿赢了吗',/认了输/],[1,'万兽台为什么降价',/联邦/],[2,'你就是愚者吗',/谁/],[3,'苏茜会说话吗',/用得着开口/],[4,'你怎么看克莱恩',/主角/],[5,'小乌鸦是谁',/阿蒙/]]) {
+  assert.match(context.readerReply(i,text,0),pattern,text)
+}
+for(const [i,question] of ['你亲生爸爸是谁','蓝轩宇在哪','你是格尔曼吗','世界先生是谁','星星先生你好','你现在是三合一吗'].entries()){
+  assert.equal(context.readerReply(i,question,0),cast[i].unknown)
+  assert.ok(context.readerSystem(i,question).includes('未经历'))
+}
+console.log('PASS  42 topic pairs, context-specific prompts, six chronology checks, private identities, idle voices')
 await context.send('今天有点累')
 assert.equal(state.get('speech'),cast[0].comfort)
 console.log('PASS  six character voices, scene boundaries, profile-aware offline answers, per-role history, service reset')

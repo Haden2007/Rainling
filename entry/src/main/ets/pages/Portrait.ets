@@ -48,7 +48,7 @@ export struct Library {
       Text('诡秘之主').fontSize(18).fontColor('#302A49').fontWeight(FontWeight.Bold)
       this.bookRow([2, 3])
       this.bookRow([4, 5])
-      Text('轻触选择人物。每位来客有自己的静态立绘与本次会话记录，切换服务或退出应用后清空。')
+      Text('轻触选择人物。回到首页可换问题，点问题直接发送，也可以接着问「然后呢」。每个人只记得自己在这个时期经历的事。')
         .fontColor('#716989').fontSize(13).lineHeight(20)
     }.width('100%').alignItems(HorizontalAlign.Start)
   }

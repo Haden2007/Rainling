@@ -3,7 +3,7 @@ import { PadCalc } from './PadCalc'
 import { LengthMetrics } from '@kit.ArkUI'
 import { common } from '@kit.AbilityKit'
 import { Portrait, Library } from './Portrait'
-import { readers, topics } from '../core/Readers'
+import { readers } from '../core/Readers'
 import { greet } from '../core/Chat'
 import { Stage, Composer } from './Stage'
 import { applyService, forgetDeep } from '../core/Vault'
@@ -35,7 +35,13 @@ struct Index {
     this.timer = setInterval(() => { this.connected = online() }, 5000)
     this.scroller.scrollEdge(Edge.Top)
   }
-  @StorageLink('reader') reader: number = -1
+  @StorageLink('reader') @Watch('newTopics') reader: number = -1
+  @State topicIndex: number = 0
+  @StorageLink('busy') busy: boolean = false
+  private newTopics(): void { this.topicIndex = 0 }
+  private nextTopic(): void {
+    if (this.reader >= 0) this.topicIndex = (this.topicIndex + 1) % readers[this.reader].scenes.length
+  }
   @StorageLink('whale') whale: boolean = false
   @StorageLink('savedDeep') savedDeep: boolean = false
   @StorageLink('petPercent') petPercent: number = 100
@@ -238,14 +244,15 @@ struct Index {
         ] })
       Row() {
         if (this.reader >= 0) {
-          Button(topics[this.reader]).fontSize(14).fontColor(readers[this.reader].accent)
+          Button(readers[this.reader].scenes[this.topicIndex].question).fontSize(14).enabled(!this.busy).fontColor(readers[this.reader].accent)
             .backgroundColor(readers[this.reader].tint).height(36).padding({ left: 12, right: 12 })
             .onClick(() => {
               AppStorage.setOrCreate('fromPet', false)
-              send(topics[this.reader])
+              send(readers[this.reader].scenes[this.topicIndex].question)
+              this.nextTopic()
             })
           Blank()
-          this.pill('切换人物', () => { this.panel = '书中来客' })
+          this.pill('换个问题', () => this.nextTopic())
         } else {
           Text('自动散步').fontSize(15).fontColor(INK)
           Toggle({ type: ToggleType.Switch, isOn: this.walk }).selectedColor(this.whale ? BLUE : PURPLE)

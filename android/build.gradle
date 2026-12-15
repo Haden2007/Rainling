@@ -1,0 +1,19 @@
+buildscript {
+    repositories { mavenCentral(); google() }
+    dependencies { classpath 'com.android.tools.build:gradle:9.4.0' }
+}
+repositories { mavenCentral(); google() }
+apply plugin: 'com.android.application'
+
+android {
+    namespace 'com.rainling.skypet'
+    compileSdk 37
+    defaultConfig {
+        applicationId 'com.rainling.skypet'
+        minSdk 30
+        targetSdk 35
+        versionCode 10600
+        versionName '1.6.0'
+    }
+    sourceSets.main.assets.srcDir('shared')
+}

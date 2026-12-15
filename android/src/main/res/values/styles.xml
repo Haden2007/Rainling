@@ -1,0 +1,10 @@
+<resources>
+<style name="App" parent="android:style/Theme.Material.Light.NoActionBar">
+  <item name="android:fontFamily">sans</item>
+  <item name="android:windowBackground">#F7F6FC</item>
+  <item name="android:windowLightStatusBar">true</item>
+  <item name="android:windowLightNavigationBar">true</item>
+  <item name="android:colorAccent">#6551AE</item>
+</style>
+<string name="nav_info">仅响应你主动发送的返回、回桌面和上下翻页指令。不读取屏幕内容，不监听输入。</string>
+</resources>

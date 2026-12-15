@@ -1,4 +1,4 @@
-import { activeReader, readers, readerReply } from './Readers'
+import { activeReader, readers, readerReply, readerIdle } from './Readers'
 import { runDevice } from './Device'
 import { askLuna } from './Luna'
 import { http } from '@kit.NetworkKit'
@@ -39,7 +39,9 @@ export function checkIdle(): void {
   autoCount++
   if (autoCount >= 4) AppStorage.setOrCreate('activeAI', false)
   AppStorage.setOrCreate('autoCount', autoCount)
-  send('现在是本地时间' + new Date().getHours() + '点。说一句新的、有趣或温柔的陪伴短句。不要假装知道我在做什么，不超过三十个字。', true)
+  const reader = activeReader()
+  const idea = reader >= 0 ? readerIdle(reader, autoCount - 1) : '说一句新的、有趣或温柔的陪伴短句。'
+  send('现在是本地时间' + new Date().getHours() + '点。' + idea + '不要假装知道我在做什么，不超过三十个字。', true)
 }
 
 export function startIdle(): void {
@@ -125,7 +127,8 @@ export async function send(text: string, proactive: boolean = false): Promise<vo
       answer = await runDevice(steps, (): boolean => id === generation)
       if (!answer) failure = '设备未返回操作结果。'
     } else if (provider === LOCAL) {
-      answer = reader >= 0 ? readerReply(reader, prompt, speakerLine++) : localReply(prompt, AppStorage.get<boolean>('whale') === true)
+      const prior = previous.length >= 2 ? previous[previous.length - 2] : undefined
+      answer = reader >= 0 ? readerReply(reader, prompt, speakerLine++, prior?.role === 'user' ? prior.content : '') : localReply(prompt, AppStorage.get<boolean>('whale') === true)
     } else if (provider === LUNA) {
       answer = await askLuna(requestBody(provider, model, previous, prompt,
         AppStorage.get<boolean>('whale') === true, AppStorage.get<boolean>('aiWalk') === true, reader), (): boolean => id === generation)
