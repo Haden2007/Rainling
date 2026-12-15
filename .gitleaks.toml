@@ -1,0 +1,14 @@
+title = "Rainling"
+[extend]
+useDefault = true
+
+[[rules]]
+id = "rainling-provider-secret"
+description = "Provider secret detected"
+regex = '''(?i)(?:sk-|cgk_v1_)[a-z0-9_-]{20,}'''
+
+[[rules]]
+id = "rainling-local-private-resource"
+description = "Local-only key, build product or signing file"
+path = '''(?i)(?:^build-profile\.json5$|(?:^|/)(?:local\.properties|\.env[^/]*|privateRelay/.*|privateResources/.*|dist/.*)$|\.(?:dpapi|bin|jks|p12|p7b|pfx|apk|hap|keystore|key|log|pem|zip)$)'''
+

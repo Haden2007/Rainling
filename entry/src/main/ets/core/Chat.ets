@@ -1,0 +1,135 @@
+import { askLuna } from './Luna'
+import { http } from '@kit.NetworkKit'
+import { endpoint, Message, requestBody, readAnswer, explain, LOCAL, localReply, actionOf, spokenPart, LUNA } from './Protocol'
+
+export const GREETING = '我叫霜星。要一起去云上散步吗？'
+export function welcome(): string {
+  return AppStorage.get<boolean>('whale') ? '我是蓝汐，来听听海里的悄悄话？' : GREETING
+}
+export let transcript: Message[] = []
+let provider: string = LOCAL
+let model: string = ''
+let secret: string = ''
+let generation: number = 0
+let inflight: http.HttpRequest | undefined = undefined
+
+let idleTimer: number = -1
+let lastActivity: number = Date.now()
+let lastAuto: number = 0
+let autoCount: number = 0
+let pulse: number = 0
+const AUTO_INTERVAL = 15 * 60 * 1000
+
+// One scheduler for both windows. No screen, microphone or background data collection.
+export function checkIdle(): void {
+  if (!AppStorage.get<boolean>('activeAI') || provider === LOCAL || (!secret && provider !== LUNA) ||
+    AppStorage.get<boolean>('busy') || autoCount >= 4) return
+  if (!AppStorage.get<boolean>('front') && AppStorage.get<string>('floating') !== 'on') return
+  const now = Date.now()
+  if (now - lastActivity < 120000 || now - lastAuto < AUTO_INTERVAL) return
+  lastAuto = now
+  autoCount++
+  if (autoCount >= 4) AppStorage.setOrCreate('activeAI', false)
+  AppStorage.setOrCreate('autoCount', autoCount)
+  send('现在是本地时间' + new Date().getHours() + '点。请自主选择一个动作，说一句新的、有趣或温柔的陪伴短句。不要假装知道我在做什么，不超过三十个字。', true)
+}
+
+export function startIdle(): void {
+  stopIdle()
+  idleTimer = setInterval(() => checkIdle(), 15000)
+}
+export function stopIdle(): void {
+  clearInterval(idleTimer)
+  idleTimer = -1
+}
+
+function speak(text: string, action: string = 'wave'): void {
+  lastActivity = Date.now()
+  AppStorage.setOrCreate('action', action)
+  AppStorage.setOrCreate('speech', text)
+  AppStorage.setOrCreate('pulse', ++pulse)
+}
+
+export function clearChat(): void {
+  generation++
+  if (inflight) inflight.destroy()
+  inflight = undefined
+  transcript = []
+  AppStorage.setOrCreate('busy', false)
+  speak(welcome())
+}
+
+export function configure(service: string, name: string, key: string): void {
+  clearChat()
+  AppStorage.setOrCreate('activeAI', false)
+  provider = service
+  secret = service === LOCAL ? '' : key.trim()
+  model = service === LOCAL ? '' : name.trim()
+  AppStorage.setOrCreate('provider', service)
+  AppStorage.setOrCreate('model', model)
+}
+
+export function greet(): void {
+  if (AppStorage.get<boolean>('busy')) return
+  const lines = AppStorage.get<boolean>('whale') ?
+    ['咕噜咕噜，接住这颗小泡泡！','这枚贝壳，留给你听海。','今天也想吃一口蓝莓蛋糕。'] :
+    ['角有点痒，轻一点啦。', '藏了颗星星，送你！', '刚才巡逻了一圈，平安无事。', '翅膀准备好啦，随时能起飞！']
+  speak(lines[Math.floor(Math.random() * lines.length)])
+}
+
+export async function send(text: string, proactive: boolean = false): Promise<void> {
+  const prompt = text.trim().slice(0, 1500)
+  if (!prompt || AppStorage.get<boolean>('busy')) return
+  const id = ++generation
+  AppStorage.setOrCreate('busy', true)
+  const user = new Message('user', prompt)
+  const previous = transcript
+  if (!proactive) transcript = previous.concat([user])
+  if (!proactive) speak('让我想一想…', 'rest')
+  let answer = ''
+  let failure = ''
+  try {
+    if (provider === LOCAL) {
+      answer = localReply(prompt, AppStorage.get<boolean>('whale') === true)
+    } else if (provider === LUNA) {
+      answer = await askLuna(requestBody(provider, model, previous, prompt,
+        AppStorage.get<boolean>('whale') === true), (): boolean => id === generation)
+      if (!answer) failure = 'Luna 暂时无法连接。请检查电脑上的调试连接和 Codex 登录状态。'
+    } else {
+      const req = http.createHttp()
+      inflight = req
+      const response = await req.request(endpoint(provider), {
+        method: http.RequestMethod.POST,
+        header: { 'Content-Type': 'application/json', 'Authorization': 'Bearer ' + secret },
+        extraData: requestBody(provider, model, previous, prompt, AppStorage.get<boolean>('whale') === true),
+        expectDataType: http.HttpDataType.STRING, usingCache: false,
+        maxRedirects: 0, connectTimeout: 12000, readTimeout: 50000, maxLimit: 1024 * 1024
+      })
+      if (response.responseCode !== 200) {
+        failure = '请求失败（' + response.responseCode + '）。' + explain(response.responseCode)
+      } else {
+        answer = readAnswer(response.result as string)
+      }
+    }
+  } catch (_) {
+    failure = '没有收到有效回复，请检查网络或模型设置。'
+  } finally {
+    if (id === generation) {
+      if (inflight) inflight.destroy()
+      inflight = undefined
+      AppStorage.setOrCreate('busy', false)
+      if (failure) {
+        transcript = previous
+        if (proactive) AppStorage.setOrCreate('activeAI', false)
+        speak(failure)
+      } else {
+        const line = spokenPart(answer)
+        transcript = transcript.concat([new Message('assistant', line)]).slice(-40)
+        speak(line, actionOf(answer))
+        if (proactive || (AppStorage.get<string>('floating') === 'on' && !AppStorage.get<boolean>('front'))) {
+          AppStorage.setOrCreate('announcement', id)
+        }
+      }
+    }
+  }
+}
