@@ -9,7 +9,7 @@ input{background:white;border-radius:16px;padding:14px;min-width:0;width:100%}in
 input[type=range]{accent-color:var(--brand);padding:0;margin:20px 0}
 h1,h2,h3,p{margin:0}h1{font-size:25px;letter-spacing:1px}h2{font-size:21px}h3{font-size:16px;margin:14px 0 8px}
 header,.line,form,#tabs{display:flex;align-items:center;gap:8px}
-header>:first-child,.line>:first-child{margin-right:auto}header{margin-bottom:16px}
+header>:first-child,.line>:first-child{margin-right:auto}header{margin-bottom:16px;gap:5px}header button{padding:7px 9px;flex-shrink:0}header small{font-size:11px}
 main,section,form{width:min(100%,600px);margin:auto}
 main,section{height:100%;overflow:auto;padding:20px 18px 88px}
 main::-webkit-scrollbar,section::-webkit-scrollbar{display:none}
@@ -60,3 +60,13 @@ small{font-size:12px;color:var(--faint);line-height:1.65}
 #pet{position:absolute;bottom:0}
 .float #calculator{height:var(--extra);overflow:auto}
 @media(max-width:355px){button,#tabs button{padding:8px 10px}main,section{padding-left:12px;padding-right:12px}#talk button{padding:6px 3px}}
+.actors{display:grid;grid-template-columns:1fr 1fr;gap:7px}
+.actor{display:flex;align-items:center;background:white;padding:4px 6px 4px 2px;border-radius:15px}
+.actor.selected,.actor .joined{background:var(--brand);color:white}
+.actor button:first-child{display:flex;flex:1;align-items:center;flex-direction:row-reverse;justify-content:flex-end;gap:3px;padding:0;background:transparent;color:inherit;font-size:14px;font-weight:600}
+.actor i{width:36px;height:36px;background-size:800% 1600%;background-position:0 0}
+.actor button+button{font-size:14px;width:30px;height:30px;padding:0}
+.actor button:disabled{opacity:1;font-size:12px;color:var(--brand)}
+#body>label{display:flex;align-items:center;justify-content:space-between;padding:5px 0}
+#body>label input{margin:0}
+

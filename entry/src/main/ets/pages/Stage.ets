@@ -1,4 +1,4 @@
-import { track, progress, step } from '../core/Roam'
+import { updateGroup, dropLead, track, progress, step } from '../core/Roam'
 import { Motion } from '../core/Motion'
 import { greet } from '../core/Chat'
 
@@ -28,7 +28,7 @@ export struct Stage {
   @StorageLink('whale') whale: boolean = false
   @StorageLink('touchPose') @Watch('tapPose') touchPose: number = 0
   @StorageLink('pressed') pressed: boolean = false
-  private tapPose(): void { this.motion.tap(this.rows === 3) }
+  private tapPose(): void { this.motion.tap(this.reader>=0||this.rows === 3) }
   @StorageLink('pulse') @Watch('respond') pulse: number = 0
   @State frame: number = 0
   @State guest: number = 0
@@ -49,6 +49,7 @@ export struct Stage {
       case 2: return $r('app.media.guest_2')
       case 3: return $r('app.media.guest_3')
       case 4: return $r('app.media.guest_4')
+      case 7: return $r('app.media.guest_11')
       case 6: return $r('app.media.guest_6')
       default: return $r('app.media.guest_5')
     }
@@ -67,10 +68,12 @@ export struct Stage {
       if (this.held && !this.dragging) {
         this.motion.x = progress()
         this.motion.dropped()
+        dropLead()
       }
       this.held = this.dragging
     }
-    this.motion.tick(now - this.last, distance, this.side, this.walk && !this.previewSize && (!this.roaming || (!this.dragging && !this.expanded && !this.pressed)), this.reader < 0 && this.rows !== 3, this.aiWalk && this.aiGap ? this.aiGap : this.gap)
+    const meeting=this.roaming&&updateGroup(now-this.last,this.motion,this.dragging||this.pressed,this.walk,this.aiWalk&&this.aiGap?this.aiGap:this.gap)
+    this.motion.tick(now - this.last, distance, this.side, !meeting&&this.walk && !this.previewSize && (!this.roaming || (!this.dragging && !this.expanded && !this.pressed)), this.reader < 0 && this.rows !== 3, this.aiWalk && this.aiGap ? this.aiGap : this.gap)
     if (this.roaming && this.motion.walking) step(this.motion.x)
     this.last = now
     this.frame = this.motion.frame

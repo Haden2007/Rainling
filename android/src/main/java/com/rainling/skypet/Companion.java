@@ -16,6 +16,7 @@ public class Companion extends Service {
     WindowManager wm;
     LayoutParams lp;
     Portal ui;
+    Partners partners;
     int width,height,side,extra,offset,screenHeight,keyboard;
     float density;
     int x,y,anchorX,anchorY;
@@ -37,6 +38,7 @@ public class Companion extends Service {
             .setContentIntent(open).addAction(new Notification.Action.Builder(null,"收回",stop).build()).build());
         live=this;
         wm=getSystemService(WindowManager.class);
+        partners=new Partners(this);
         ui=new Portal(this,null,this);
         lp=new LayoutParams(1,1,LayoutParams.TYPE_APPLICATION_OVERLAY,0,PixelFormat.TRANSLUCENT);
         lp.gravity=Gravity.TOP|Gravity.LEFT;
@@ -137,7 +139,7 @@ public class Companion extends Service {
     }
     void geometry(){ui.event("geometry",metrics());}
     String metrics(){
-        return mode+","+side/density+","+extra/density+","+offset/density+","+Math.max(0,width-side)/density+","+(x/(float)Math.max(1,width-side));
+        return mode+","+side/density+","+extra/density+","+offset/density+","+Math.max(0,width-side)/density+","+(x/(float)Math.max(1,width-side))+","+y/density+","+(height-side)/density;
     }
     void walk(double fraction){
         if(down||!mode.equals("pet")||!Double.isFinite(fraction)||live!=this)return;
@@ -147,7 +149,7 @@ public class Companion extends Service {
     void refresh(){measure();layout();geometry();}
     public void onConfigurationChanged(Configuration config){super.onConfigurationChanged(config);if(ui!=null)refresh();}
     public void onDestroy(){
-        live=null;handler.removeCallbacksAndMessages(null);
+        live=null;if(partners!=null)partners.close();handler.removeCallbacksAndMessages(null);
         if(ui!=null){if(ui.web.isAttachedToWindow())wm.removeViewImmediate(ui.web);ui.dispose();}
         Portal.all("sync","");super.onDestroy();
     }

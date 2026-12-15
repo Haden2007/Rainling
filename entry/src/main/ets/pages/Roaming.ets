@@ -1,5 +1,4 @@
 import { PadCalc } from './PadCalc'
-import { greet } from '../core/Chat'
 import { switchReader } from '../core/Skin'
 import { readers } from '../core/Readers'
 import { Stage, Composer } from './Stage'
@@ -145,10 +144,7 @@ struct Roaming {
         }),
         TapGesture({ count: 1 }).onAction(() => {
           this.pressed = false
-          if (this.reader >= 0) {
-            greet()
-            if (!this.expanded) this.announce()
-          } else this.touchPose++
+          this.touchPose++
         })
       ))
     }.width('100%').height('100%').backgroundColor(Color.Transparent)

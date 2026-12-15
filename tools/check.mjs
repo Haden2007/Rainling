@@ -22,7 +22,7 @@ const context = vm.createContext({
   }},
   Date:class extends Date {static now(){return t}}
 })
-vm.runInContext(['Motion.ts','Readers.ts','Protocol.ts','Arithmetic.ts','Device.ets','Chat.ets'].map(js).join('\n'), context)
+vm.runInContext(['Motion.ts','Readers.ts','Protocol.ts','Arithmetic.ts','Device.ets','Friends.ts','Choices.ets','Chat.ets'].map(js).join('\n'), context)
 context.bindDevice({async startAbility(want) {
   launches.push(want)
   if(failLaunch)throw {code:16000001}
@@ -199,7 +199,7 @@ const win={
   setWindowFocusable:async()=>{},setUIContent:async()=>{},showWindow:async()=>{},
   setWindowBackgroundColor(){},setWindowShadowRadius(){},on(_,cb){onOutside=cb}
 }
-const ui=vm.createContext({
+const ui=vm.createContext({Party:class{close(){}},
   clearTimeout,setTimeout,
   AppStorage:context.AppStorage,
   display:{getDefaultDisplaySync:()=>screen,on(_,cb){onDisplay=cb}},
@@ -270,8 +270,8 @@ assert.equal(rect.y+rect.h,feet)
 assert.equal(state.get('calcHost'),'')
 console.log('PASS  resize from 60% to 200%, center and baseline, rescaled chat bounds')
 const cast=call('readers')
-assert.equal(cast.length,7)
-assert.equal(new Set(cast.map(r=>r.name)).size,7)
+assert.equal(cast.length,8)
+assert.equal(new Set(cast.map(r=>r.name)).size,8)
 for (let i=0;i<cast.length;i++) {
   state.set('reader',i)
   context.enterVoice(i)
@@ -284,19 +284,21 @@ for (let i=0;i<cast.length;i++) {
     const history=[{role:'user',content:s.question},{role:'assistant',content:s.reply}]
     assert.equal(context.readerReply(i,s.question,0),s.reply,s.question)
     assert.equal(context.readerReply(i,'然后呢？',0,s.question),s.follow,s.question)
-    assert.ok(context.readerSystem(i,s.question).includes(s.reply),s.question)
+    const info=call('details')[i][r.scenes.indexOf(s)]
+    assert.ok(info&&context.readerSystem(i,s.question).includes(info),s.question)
+    assert.ok(!context.readerSystem(i,s.question).includes(s.reply))
     const continued=JSON.parse(context.requestBody('DeepSeek','deepseek-flash',history,'为什么？',false,false,i))
-    assert.ok(continued.messages[0].content.includes(s.follow))
+    assert.ok(continued.messages[0].content.includes(info))
     assert.equal(context.directPlan(s.question).length,0)
     assert.equal(context.suggestedApp(s.question),'')
   }
   assert.equal(context.readerReply(i,'晚安',0),r.rest)
   assert.equal(context.readerReply(i,'我睡不着',0),r.comfort)
-  assert.ok(context.readerIdle(i,2).includes(r.lines[2]))
+  assert.ok(context.readerIdle(i,2).includes(call('details')[i][2]))
   const topic=r.scenes[0].question
   assert.ok(context.readerReply(i,'你是谁',0).includes(r.name))
   const system=JSON.parse(context.requestBody('DeepSeek','deepseek-flash',[],topic,true,true,i)).messages[0].content
-  assert.ok(system.includes(r.name)&&system.includes(r.era)&&system.includes(r.notes))
+  assert.ok(system.includes(r.name)&&!system.includes("时间限定")&&system.includes(r.notes))
   assert.doesNotMatch(system,/蓝汐|霜星|\[gap:|\[walk\]/)
   answer=r.scenes[0].reply
   await context.send(topic)
@@ -320,14 +322,14 @@ assert.match(state.get('speech'),/沉银/)
 for(const [i,text,pattern] of [[0,'娜儿是谁',/妹妹/],[1,'娜儿是谁',/都曾是我/],[1,'娜儿打赌谁赢了',/认了输/],[1,'打赌时娜儿赢了吗',/认了输/],[1,'万兽台为什么降价',/联邦/],[2,'你就是愚者吗',/谁/],[3,'苏茜会说话吗',/用得着开口/],[4,'你怎么看克莱恩',/主角/],[5,'小乌鸦是谁',/阿蒙/],[6,'眼镜戴在哪边',/右眼/],[6,'哪个是你的分身',/阿蒙/]]) {
   assert.match(context.readerReply(i,text,0),pattern,text)
 }
-for(const [i,question] of ['你亲生爸爸是谁','蓝轩宇在哪','你是格尔曼吗','世界先生是谁','星星先生你好','你现在是三合一吗','你成神之后呢'].entries()){
-  assert.equal(context.readerReply(i,question,0),cast[i].unknown)
-  assert.ok(context.readerSystem(i,question).includes('未经历'))
+for(const [i,question] of ['你亲生爸爸是谁','蓝轩宇在哪','你是格尔曼吗','世界先生是谁','星星先生你好','你现在是三合一吗','你成神之后呢','你是古月娜吗'].entries()){
+  assert.doesNotMatch(context.readerSystem(i,question),/未经历|时间限定|尚未晋升/)
+  assert.ok(context.readerSystem(i,question).includes(cast[i].name))
 }
-console.log('PASS  49 topic pairs, context-specific prompts, seven chronology checks, private identities, idle voices')
+console.log('PASS  56 topic pairs, context-specific prompts, eight full-story checks, private identities, idle voices')
 await context.send('今天有点累')
 assert.equal(state.get('speech'),cast[0].comfort)
-console.log('PASS  seven character voices, scene boundaries, profile-aware offline answers, per-role history, service reset')
+console.log('PASS  eight character voices, scene boundaries, profile-aware offline answers, per-role history, service reset')
 
 
 

@@ -47,7 +47,7 @@ public class Main extends Activity {
         if(pending){pending=false;if(Settings.canDrawOverlays(this))toggle();}
         if(ui!=null){ui.visible=true;ui.event("sync","");}
     }
-    protected void onPause(){if(ui!=null)ui.visible=false;super.onPause();}
+    protected void onPause(){if(ui!=null){ui.visible=false;ui.selecting(false);}super.onPause();}
     public void onBackPressed(){back();}
     private void back(){ui.web.evaluateJavascript("window.goBack && goBack()",r->{if(!"true".equals(r))moveTaskToBack(true);});}
     protected void onDestroy(){if(ui!=null)ui.dispose();super.onDestroy();}

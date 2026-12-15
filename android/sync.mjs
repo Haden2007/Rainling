@@ -5,7 +5,7 @@ import {fileURLToPath} from 'node:url'
 process.chdir(fileURLToPath(new URL('.',import.meta.url)))
 const base='../entry/src/main/'
 mkdirSync('shared',{recursive:true})
-for(const f of ['dragon.png','dragon_steps.png','whale.png','whale_steps.png','bookplate.png','amon.png','suit_0.png','suit_1.png','suit_2.png','horizon.svg',...Array.from({length:11},(_,n)=>'guest_'+n+'.webp')]){
+for(const f of ['dragon.png','dragon_steps.png','whale.png','whale_steps.png','bookplate.png','guyue.png','amon.png','suit_0.png','suit_1.png','suit_2.png','horizon.svg',...Array.from({length:12},(_,n)=>'guest_'+n+'.webp')]){
   copyFileSync(base+'resources/base/media/'+f,'shared/'+f)
 }
 function script(name,part=false){
@@ -13,5 +13,5 @@ function script(name,part=false){
   if(part) raw=raw.split('@Component')[0]
   return stripTypeScriptTypes(raw).replace(/^import .+$/gm,'').replace(/^export /gm,'')
 }
-const shared=['Motion','Readers','Arithmetic','Protocol'].map(n=>script('core/'+n+'.ts')).join('\n')
+const shared=['Motion','Friends','Readers','Arithmetic','Protocol'].map(n=>script('core/'+n+'.ts')).join('\n')
 writeFileSync('shared/logic.js',shared+'\n'+script('pages/Whale.ets',true))

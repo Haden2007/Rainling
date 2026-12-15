@@ -2,11 +2,11 @@
 // Each leg is a thigh, shin and rigid shoe, with the ankle following a ground-space target.
 import {fileURLToPath} from 'node:url'
 import {createCanvas,loadImage,Path2D} from '@napi-rs/canvas'
-const art=await Promise.all(['cast19','tang19','duo19','suit0','suit1','suit2'].map(n=>loadImage(fileURLToPath(new URL('art/'+n+'.png',import.meta.url)))))
+const art=await Promise.all(['cast19','tang19','duo19','boy20','suit1','suit2','moon20'].map(n=>loadImage(fileURLToPath(new URL('art/'+n+'.png',import.meta.url)))))
 const tau=2*Math.PI,{sin,cos,PI}=Math
 const models=[
  // image, cell, pelvis, ground, shoulder, elbow mask, coat cut, boot source, color
- [3,1,223,252,411,[210,178,'M188 164Q213 148 224 182L250 205L312 244L300 287L254 270L223 239L191 208Z'],
+ [3,1,223,252,415,[210,178,'M190 179Q213 151 228 186L253 208L314 244L299 293L258 285L213 237L192 209Z'],
  'M0 0H418V278L246 278L225 230L181 348L150 331L106 362L0 348Z',
  [240,320,268,371,284,'M220 243L246 266L281 357L325 374L325 415H250L235 357L211 295Z',-.2],'#2b2a3d'],
  [0,1,314,395,497,[293,214,'M283 189L309 205L281 297L266 342L249 353L218 339L211 281Z'],
@@ -38,7 +38,10 @@ const models=[
  [241,321,269,375,282,'M197 262H239L286 367L328 381V414H250L221 318Z',-.14],'#332e38'],
  [5,1,209,242,399,[197,173,'M121 247L191 156Q220 155 217 185L179 225L155 275H118Z'],
  'M0 0H418V265L258 267L226 249L184 247L160 275L0 256Z',
- [241,308,260,359,283,'M194 240L234 242L279 342L326 351V405H238L216 313Z',-.19],'#203358']
+ [241,308,260,359,283,'M194 240L234 242L279 342L326 351V405H238L216 313Z',-.19],'#203358'],
+ [6,1,219,308,415,[210,199,'M135 251L185 198Q210 162 230 209L200 256L166 310L126 288Z'],
+ 'M0 0H418V296L270 321L230 327L149 319L101 300L0 301Z',
+ [250,339,278,379,289,'M224 308H263L295 362L342 381V418H254L232 345Z',-.09],'#e4dfea']
 ]
 // Amon's other profile shows his bare left eye. Source reflected to common solver coordinates.
 const other=[1,3,374,379,618,null,
@@ -54,7 +57,7 @@ function cell([source,index]){
 }
 const cells=[...models,other].map(cell)
 const boots=cells.map((cut,i)=>{
- const [,,, ,,,,[,,ax,ay,,mask]]=i===11?other:models[i]
+ const [,,, ,,,,[,,ax,ay,,mask]]=i===12?other:models[i]
  const c=createCanvas(cut.width,cut.height),g=c.getContext('2d')
  g.clip(new Path2D(mask));g.drawImage(cut,0,0)
  const a=g.getImageData(0,0,c.width,c.height).data,points=[]
@@ -63,10 +66,10 @@ const boots=cells.map((cut,i)=>{
  }
  return points
 })
-const farArms=['M121 233L176 189L187 206L183 232L158 283L118 283Z','M347 238L433 284L421 346L384 332L356 294Z','M318 257L383 272L393 344L355 345L319 298Z','M352 236L434 267L442 332L405 333L368 292Z','M313 226L391 251L397 335L350 331L318 290Z','M340 234L381 250L418 333L370 343L344 291Z','M407 339L485 351L504 435L442 434L413 392Z','M687 506L770 523L809 625L754 629L711 585Z','M644 519L735 532L759 625L698 629L664 588Z','M240 208L301 253L286 284L257 273L240 245Z','M241 193L316 210L314 269L265 260L240 237Z']
+const farArms=['M121 233L176 189L187 206L183 232L158 283L118 283Z','M347 238L433 284L421 346L384 332L356 294Z','M318 257L383 272L393 344L355 345L319 298Z','M352 236L434 267L442 332L405 333L368 292Z','M313 226L391 251L397 335L350 331L318 290Z','M340 234L381 250L418 333L370 343L344 291Z','M407 339L485 351L504 435L442 434L413 392Z','M687 506L770 523L809 625L754 629L711 585Z','M644 519L735 532L759 625L698 629L664 588Z','M240 208L301 253L286 284L257 273L240 245Z','M241 193L316 210L314 269L265 260L240 237Z','M253 216L308 258L311 309L272 291L252 259Z']
 const shortPet=id=>id===7||id===8
 // Eye positions on the profile, including the uncovered eye of the left-facing Amon.
-const eyes=[[244,103,7,9],[332,127,10,10],[321,135,9,9],[343,113,10,10],[319,112,8,8],[336,115,10.6,8],[416,172,10,11],[688,329,26,30],[640,331,26,32],[248,111,6,9],[243,96,8,9],[404,173,11,10]]
+const eyes=[[246,116,8,10],[332,127,10,10],[321,135,9,9],[343,113,10,10],[319,112,8,8],[336,115,10.6,8],[416,172,10,11],[688,329,26,30],[640,331,26,32],[248,111,6,9],[243,96,8,9],[258,122,7,10],[404,173,11,10]]
 export function eyelid(g,x,y,w,h,angle=0){
  g.save();g.translate(x,y);g.rotate(angle)
  g.beginPath();g.ellipse(0,0,w*1.39,h*1.32,0,0,tau)
@@ -77,11 +80,11 @@ export function eyelid(g,x,y,w,h,angle=0){
 export function profile(id,j,left,closed=false){
  const reverse=id===6&&left
  const [src,idx,hx,hy,floor,arm,outline,shoe,ink]=reverse?other:models[id]
- const cut=cells[reverse?11:id],s=256,c=createCanvas(s,s),g=c.getContext('2d')
+ const cut=cells[reverse?12:id],s=256,c=createCanvas(s,s),g=c.getContext('2d')
  const unit= (shortPet(id)?240:235)/floor,step=256*.4/unit, t=j/16,a=t*tau
  const skirt=id===1||id===3,short=shortPet(id)
  const bob=(short?5:3.1)*cos(2*a)*floor/500, sway=.014*sin(2*a-.55)
- const origin=short?165:skirt?150:id===5?140:131
+ const origin=short?165:skirt?150:id===5?140:id===11?137:131
  g.translate(left?256-origin:origin,254);g.scale(left?-unit:unit,unit);g.translate(-hx,-floor)
  function group(f){g.save();f();g.restore()}
  function spin(x,y,angle){g.translate(x,y);g.rotate(angle);g.translate(-x,-y)}
@@ -101,7 +104,7 @@ export function profile(id,j,left,closed=false){
    const lift=sin(PI*swing)**2*(skirt?.029:short?.044:.051)*floor
    const dx=step*(p<.53?.265-p:-.265*cos(PI*swing))
    const roll=p<.13?-.15*(1-p/.13):p<.42?0:p<.53?.20*(p-.42)/.11:.2*cos(PI*swing)
-   const sole=Math.max(...boots[reverse?11:id].map(([x,y])=>x*sin(roll-tilt)+y*cos(roll-tilt)))
+   const sole=Math.max(...boots[reverse?12:id].map(([x,y])=>x*sin(roll-tilt)+y*cos(roll-tilt)))
    const X=hx+dx, Y=floor-sole-lift
    const bend=Math.sqrt(Math.max(0,lift*(floor-hy)*.24))
    const K=hx+dx*.53+bend+(floor-hy)*.04, H=hy+(Y-hy)*(ky-hy)/(ay-hy)+bob*.5
@@ -141,14 +144,14 @@ export function profile(id,j,left,closed=false){
        if(id===1){g.fillStyle='#c2add4';g.fill(new Path2D('M215 280L290 214L297 332L239 365Z'))}
        if(id===5){g.fillStyle='#561f2b';g.fill(new Path2D('M203 237L266 182L282 254L256 349L192 364Z'))}
        if(id===6){g.fillStyle='#322933';g.fill(new Path2D('M241 394L318 373L327 437L283 472L238 460Z'))}
-       g.fillStyle=['#efdfdb','#d7c3e2','#2b2531','#83a895','#322c37','#5c2433','#302936','#dda9ef','#6177c6','#29493e','#ded7dc'][id]
-       if(id!==0){g.beginPath();g.ellipse(sx+(id>=9?16:0),sy+floor*.039,id>=9?floor*.029:floor*.039,floor*.075,.22,0,tau);g.fill()}
+       g.fillStyle=['#efdfdb','#d7c3e2','#2b2531','#83a895','#322c37','#5c2433','#302936','#dda9ef','#6177c6','#29493e','#ded7dc','#faf0ed'][id]
+       if(id!==0&&id!==11){g.beginPath();g.ellipse(sx+(id>=9?16:0),sy+floor*.039,id>=9?floor*.029:floor*.039,floor*.075,.22,0,tau);g.fill()}
      })
-     const swing=[-1.04,.33,.55,.35,.39,.37,.21,.42,.47,.76,.72][id]
+     const swing=[-1.04,.33,.55,.35,.39,.37,.21,.42,.47,.76,.72,.68][id]
      spin(sx,sy,-swing*(.5-.5*cos(a+.15)))
      patch(area)
    }else patch(outline)
  })
- if(closed)group(()=>{g.translate(0,bob);spin(hx,hy,sway);eyelid(g,...eyes[reverse?11:id])})
+ if(closed)group(()=>{g.translate(0,bob);spin(hx,hy,sway);eyelid(g,...eyes[reverse?12:id])})
  return c
 }

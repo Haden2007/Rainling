@@ -18,7 +18,7 @@ final class Portal {
     static final Set<Portal> clients=new CopyOnWriteArraySet<>();
     static final Handler main=new Handler(Looper.getMainLooper());
     static volatile String memory="{}";
-    static volatile boolean busy;
+    static volatile boolean busy,choosing;
     static volatile long active=System.currentTimeMillis();
     static volatile int generation;
     final Context context;
@@ -85,6 +85,11 @@ final class Portal {
     @JavascriptInterface public String state(){
         try{
             JSONObject o=new JSONObject();
+            JSONArray tastes=new JSONArray();
+            for(int i=0;i<10;i++)tastes.put(prefs.getString("taste"+i,""));
+            o.put("selecting",choosing).put("continuous",prefs.getBoolean("continuous",false));
+            o.put("tastes",tastes).put("social",prefs.getBoolean("social",true))
+             .put("share",prefs.getBoolean("share",true)).put("mask",prefs.getInt("mask",0));
             o.put("uniform",prefs.getInt("uniform",0)).put("role",prefs.getInt("role",0)).put("size",prefs.getInt("size",100)).put("gap",prefs.getInt("gap",45))
              .put("walk",prefs.getBoolean("walk",true)).put("auto",prefs.getBoolean("auto",false))
              .put("provider",prefs.getString("provider","离线")).put("model",prefs.getString("model",""))
@@ -98,7 +103,12 @@ final class Portal {
     @JavascriptInterface public void change(String key,int value){
         SharedPreferences.Editor edit=prefs.edit();
         switch(key){
-            case "role": if(value<0||value>8)return;edit.putInt(key,value);generation++;busy=false;break;
+            case "mask": edit.putInt(key,value&1023&~(1<<prefs.getInt("role",0)));break;
+            case "continuous": case "social": case "share":edit.putBoolean(key,value!=0);break;
+            case "role": if(value<0||value>9)return;
+                int mask=prefs.getInt("mask",0);
+                if((mask&(1<<value))!=0)edit.putInt("mask",(mask&~(1<<value))|(1<<prefs.getInt("role",0)));
+                edit.putInt(key,value);generation++;busy=false;break;
             case "uniform": if(value<0||value>2)return;edit.putInt(key,value);break;
             case "size":edit.putInt(key,Math.max(60,Math.min(200,value)));break;
             case "gap":edit.putInt(key,Math.max(5,Math.min(300,value)));break;
@@ -178,6 +188,38 @@ final class Portal {
         if("reply".equals(eventName)||"announce".equals(eventName))busy=false;
         if("clear".equals(eventName)){generation++;busy=false;}
         all(eventName,"");
+    }
+    @JavascriptInterface public void selecting(boolean value){
+        if(activity==null||choosing==value)return;
+        choosing=value;
+        for(Portal v:clients)if(v.pet!=null)v.event("sync","");
+    }
+    @JavascriptInterface public void taste(int id,String value){
+        if(id<0||id>9||value.length()>80)return;
+        prefs.edit().putString("taste"+id,value).apply();all("sync","");
+    }
+    @JavascriptInterface public void paint(String data){
+        if(pet!=null&&data.length()<6000)main.post(()->{if(!dead)pet.partners.paint(data);});
+    }
+    @JavascriptInterface public void focus(int id,double nx,double ny){
+        if(pet==null||id<0||id>9)return;
+        main.post(()->{
+            if(dead||(prefs.getInt("mask",0)&(1<<id))==0)return;
+            pet.x=pet.limit(pet.partners.px(nx),pet.width-pet.side);
+            pet.y=pet.limit(pet.partners.px(ny),pet.height-pet.side);
+            pet.pinned=pet.y<pet.height-pet.side;
+            change("role",id);
+            pet.show("pet");
+            main.postDelayed(()->{if(!dead)pet.show("chat");},170);
+        });
+    }
+    @JavascriptInterface public void meet(String body,int ticket){
+        if(pet==null||dead||body.length()>20000||!prefs.getBoolean("social",true))return;
+        String service=prefs.getString("provider","");
+        new Thread(()->{
+            String result=Vault.ask(context,prefs,service,body);
+            if(!dead)event("socialResult",ticket+"|"+result);
+        },"rainling-meet").start();
     }
     @JavascriptInterface public void request(String body,int gen){
         if(gen!=generation||!busy||body.length()>160000)return;

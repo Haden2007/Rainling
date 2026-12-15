@@ -2,9 +2,9 @@ import {createCanvas,loadImage,Path2D} from '@napi-rs/canvas'
 import {fileURLToPath} from 'node:url'
 import {eyelid} from './side.mjs'
 const dir=fileURLToPath(new URL('.',import.meta.url))
-const sheets=await Promise.all(['art/suit0','art/suit1','art/suit2','art/wave19','art/held19','art/rest19','art/extra19',...['dragon','dragon_steps','whale','whale_steps'].map(a=>'../../entry/src/main/resources/base/media/'+a)].map(a=>loadImage(dir+a+'.png')))
+const sheets=await Promise.all(['art/boy20','art/suit1','art/suit2','art/wave19','art/held19','art/rest19','art/extra19',...['dragon','dragon_steps','whale','whale_steps'].map(a=>'../../entry/src/main/resources/base/media/'+a),'art/moon20'].map(a=>loadImage(dir+a+'.png')))
 const {sin,cos,PI}=Math
-const eyes=[[[197,117],[244,111]],[[208,111],[255,104]],[[186,105],[229,99]]]
+const eyes=[[[198,122],[244,119]],[[208,111],[255,104]],[[186,105],[229,99]],[[207,129],[251,128]]]
 const wrists=[[180,179],[165,176],[142,166],[165,182],[134,193],[238,188],[156,189],[116,169],[184,193]]
 const effects=['#61cce7','#b283ed','#eeb652','#74c998','#76bfe0','#ef6c4c','#f1bf6b','#ffd275','#79e7ff']
 const poses=new Map()
@@ -26,7 +26,7 @@ export function gesture(id,row,k){
  const w=id===0||id>=9, suit=id===0?0:id-8, duo=id===7||id===8
  const cell=id===6?0:id
  let sheet,slot
- if(w){sheet=suit;slot=[0,1,1,2,3,4,5,6,7,8][row]}
+ if(w){sheet=id===11?11:suit;slot=[0,1,1,2,3,4,5,6,7,8][row]}
  else if(duo){
    sheet=id===7?7:9;slot=0
    if(row===3)slot=2
@@ -65,7 +65,7 @@ export function gesture(id,row,k){
      const shut=source(sheet,1)
      g.drawImage(shut.c,mid-shut.mid,foot-shut.foot)
    }else if(row===3&&!duo){
-     const [x,y]=wrists[w?suit:3+cell]
+     const [x,y]=id===11?[277,180]:wrists[w?suit:3+cell]
      const path='M'+(x-61)+' '+(y-62)+'h99l-20 66h-32Z'
      patch(path,true)
      turn(x,y,.28*sin(2*a)-.06);patch(path)
@@ -85,7 +85,7 @@ export function gesture(id,row,k){
      if(row===0&&k===7){
        if(w)for(const [x,y] of eyes[suit])eyelid(g,x,y,10,10,-.13)
      }
-   }else if(row===9&&w){
+   }else if(row===9&&w&&id!==11){
      // The open hand lifts the grass. Each uniform has its own sleeve and wrist.
      const pivot=[[272,199],[162,197],[248,200]][suit]
      const path=['M256 165L288 124L261 69L406 22L408 205L315 219L276 226Z','M56 83L131 65L159 133L180 185L165 224H44Z','M248 164L281 131L258 45L415 12L413 211L279 222L251 201Z'][suit]
@@ -109,10 +109,10 @@ export function gesture(id,row,k){
    }else star(x,y,5+4*sin(a+j),j%2?tint:'#ffc66e')
  }
  if(w&&row===9){
-   const x=suit===1?68:184
    for(let j=0;j<6;j++){
+     const x=id===11?j%2?55:198:suit===1?68:184
      const t=(j/6+k/8)%1
-     star(x+19*sin(t*PI*3+j),89-68*t,9*sin(PI*t),'#75deff')
+     star(x+19*sin(t*PI*3+j),89-68*t,9*sin(PI*t),id===11&&j%2===0?'#ff914d':'#75deff')
    }
  }
  return out

@@ -4,7 +4,7 @@ import {writeFileSync} from 'node:fs'
 import {fileURLToPath} from 'node:url'
 import assert from 'node:assert/strict'
 process.chdir(fileURLToPath(new URL('.',import.meta.url)))
-const names=['唐舞麟','古月娜','克莱恩','奥黛丽','伦纳德','梅迪奇','阿蒙','霜星','蓝汐','史莱克校服','红围巾']
+const names=['唐舞麟','古月娜','克莱恩','奥黛丽','伦纳德','梅迪奇','阿蒙','霜星','蓝汐','史莱克校服','红围巾','古月']
 const sheets=[]
 const {GIFEncoder,quantize,applyPalette}=gifenc
 const check=createCanvas(64,64).getContext('2d')
@@ -39,14 +39,14 @@ for(let i=0;i<names.length;i++){
 console.log('Verified',128*sheets.length,'frames')
 const seq=[[0,8,155],[8,16,80],[72,8,122],[24,8,122],[32,8,122],[40,8,122],[48,8,200],[56,8,122],[64,8,100],[80,16,80]]
 for(const all of [false,true]){
-  const w=all?660:732,h=all?646:272,c=createCanvas(w,h),g=c.getContext('2d'),gif=GIFEncoder()
-  const order=all?[0,1,2,3,4,5,6,7,8]:[0,9,10]
+  const w=all?660:732,h=all?862:272,c=createCanvas(w,h),g=c.getContext('2d'),gif=GIFEncoder()
+  const order=all?[0,11,1,2,3,4,5,6,7,8]:[0,9,10]
   for(const [base,count,delay] of seq)for(let j=0;j<count;j++){
     g.fillStyle='#f6f5f9';g.fillRect(0,0,w,h)
     for(const [k,i] of order.entries()){
       const x=(k%3+.5)*w/3,y=Math.floor(k/3)*214+7,box=all?204:228,sz=all?152:192
       const ground=y+sz+9
-      g.fillStyle=['#e0efee','#e9e2f4','#e6e7f1','#e2f0e1','#dde9f5','#f7e1df','#ece6d9','#ece0fd','#d8edff','#e1efe1','#f7e4e0'][i]
+      g.fillStyle=['#e0efee','#e9e2f4','#e6e7f1','#e2f0e1','#dde9f5','#f7e1df','#ece6d9','#ece0fd','#d8edff','#e1efe1','#f7e4e0','#eae2fb'][i]
       g.beginPath();g.roundRect(x-box/2,y,box,all?204:255,18);g.fill()
       g.fillStyle='#ffffff99';g.beginPath();g.ellipse(x,ground-1,box*.42,7,0,0,Math.PI*2);g.fill()
       const walk=base===8||base===80
@@ -60,5 +60,5 @@ for(const all of [false,true]){
     const data=g.getImageData(0,0,w,h).data,palette=quantize(data,256,{format:'rgb565'})
     gif.writeFrame(applyPalette(data,palette,'rgb565'),w,h,{palette,delay,repeat:0})
   }
-  gif.finish();writeFileSync('../../docs/'+(all?'cast19':'wardrobe19')+'.gif',gif.bytes())
+  gif.finish();writeFileSync('../../docs/'+(all?'cast20':'wardrobe20')+'.gif',gif.bytes())
 }

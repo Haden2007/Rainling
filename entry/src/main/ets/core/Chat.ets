@@ -1,3 +1,5 @@
+import { Gathering, names, remember, background } from './Friends'
+import { actorId, learn, tasteOf } from './Choices'
 import { guestAction } from './Motion'
 import { activeReader, readers, readerReply, readerIdle } from './Readers'
 import { runDevice } from './Device'
@@ -67,13 +69,20 @@ export function enterVoice(next: number): void {
   books.set(voice, previous)
   voice = next
   const history = books.get(voice) || []
-  clearChat()
+  clearChat(true)
   transcript = history
   speakerLine = 0
   if (history.length) speak(history[history.length - 1].content)
 }
 
-export function clearChat(): void {
+let commonLog:string[]=[]
+let socialGeneration:number=0
+export function forgetShared():void{
+  commonLog=[]
+  socialGeneration++
+}
+export function clearChat(switching:boolean=false): void {
+  if(!switching)forgetShared()
   books.delete(voice)
   generation++
   if (inflight) inflight.destroy()
@@ -119,6 +128,8 @@ export async function send(text: string, proactive: boolean = false): Promise<vo
   const previous = transcript
   if (!proactive) transcript = previous.concat([user])
   const reader = activeReader()
+  const taste=proactive?tasteOf(actorId()):learn(actorId(),prompt)
+  const shared=AppStorage.get<boolean>('share')?background(commonLog):''
   const steps: string[] = proactive ? [] : directPlan(prompt)
   if (!proactive) speak(steps.length ? '正在操作设备…' : (reader >= 0 ? readers[reader].name + '正在回复…' : '让我想一想…'), 'rest')
   let answer = ''
@@ -132,7 +143,7 @@ export async function send(text: string, proactive: boolean = false): Promise<vo
       answer = reader >= 0 ? readerReply(reader, prompt, speakerLine++, prior?.role === 'user' ? prior.content : '') : localReply(prompt, AppStorage.get<boolean>('whale') === true)
     } else if (provider === LUNA) {
       answer = await askLuna(requestBody(provider, model, previous, prompt,
-        AppStorage.get<boolean>('whale') === true, AppStorage.get<boolean>('aiWalk') === true, reader), (): boolean => id === generation)
+        AppStorage.get<boolean>('whale') === true, AppStorage.get<boolean>('aiWalk') === true, reader,'',taste,shared), (): boolean => id === generation)
       if (!answer) failure = 'Luna 暂时无法连接。请检查电脑上的调试连接和 Codex 登录状态。'
     } else {
       const proposal = !proactive && provider === DEEP ? suggestedApp(prompt) : ''
@@ -141,7 +152,7 @@ export async function send(text: string, proactive: boolean = false): Promise<vo
       const response = await req.request(endpoint(provider), {
         method: http.RequestMethod.POST,
         header: { 'Content-Type': 'application/json', 'Authorization': 'Bearer ' + secret },
-        extraData: requestBody(provider, model, previous, prompt, AppStorage.get<boolean>('whale') === true, AppStorage.get<boolean>('aiWalk') === true, reader, proposal),
+        extraData: requestBody(provider, model, previous, prompt, AppStorage.get<boolean>('whale') === true, AppStorage.get<boolean>('aiWalk') === true, reader, proposal,taste,shared),
         expectDataType: http.HttpDataType.STRING, usingCache: false,
         maxRedirects: 0, connectTimeout: 12000, readTimeout: 50000, maxLimit: 1024 * 1024
       })
@@ -170,6 +181,9 @@ export async function send(text: string, proactive: boolean = false): Promise<vo
         speak(failure)
       } else {
         const line = spokenPart(answer)
+        if(!proactive&&!steps.length&&!suggestedApp(prompt)&&AppStorage.get<boolean>('share')){
+          commonLog=remember(remember(commonLog,'用户对'+names[actorId()],prompt),names[actorId()],line)
+        }
         const duration = aiInterval(answer)
         if (duration && AppStorage.get<boolean>('aiWalk')) AppStorage.setOrCreate('aiGap', duration)
         transcript = transcript.concat([new Message('assistant', line)]).slice(-40)
@@ -180,5 +194,34 @@ export async function send(text: string, proactive: boolean = false): Promise<vo
       }
     }
   }
+}
+
+export async function mingle(g:Gathering):Promise<void>{
+  const token=g.ticket
+  const version=socialGeneration
+  const valid=():boolean=>version===socialGeneration&&token===g.ticket&&g.pending&&!AppStorage.get<boolean>('busy')
+  if(g.share&&g.events!==commonLog){
+    g.events=commonLog
+    if(!g.line)g.shared=commonLog.slice()
+  }
+  const body=g.body(provider,model,tasteOf(g.who))
+  let req:http.HttpRequest|undefined
+  let result=''
+  try{
+    if(provider===LUNA)result=await askLuna(body,valid)
+    else if(provider!==LOCAL&&secret){
+      req=http.createHttp()
+      const response=await req.request(endpoint(provider),{
+        method:http.RequestMethod.POST,extraData:body,usingCache:false,
+        header:{'Content-Type':'application/json','Authorization':'Bearer '+secret},
+        expectDataType:http.HttpDataType.STRING,maxRedirects:0,connectTimeout:12000,readTimeout:27000,maxLimit:1024*1024
+      })
+      if(response.responseCode===200)result=readAnswer(response.result as string)
+    }
+  }catch(_){}finally{req?.destroy()}
+  if(!valid()){if(token===g.ticket)g.stop();return}
+  g.answer(token,result)
+  if(g.share&&AppStorage.get<boolean>('share'))commonLog=g.events
+  AppStorage.setOrCreate('meetFailed',!result)
 }
 

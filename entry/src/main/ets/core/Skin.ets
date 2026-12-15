@@ -4,6 +4,7 @@ import { image } from '@kit.ImageKit'
 import { preferences } from '@kit.ArkData'
 import { sheetRows } from './Motion'
 import { enterVoice } from './Chat'
+import { loadChoices, replaceLeader } from './Choices'
 import { readers } from './Readers'
 
 let prefs: preferences.Preferences | undefined
@@ -24,6 +25,7 @@ export function loadSkin(ctx: common.UIAbilityContext): void {
     const reader = prefs.getSync('reader', -1) as number
     if (reader >= 0 && reader < readers.length) switchReader(reader)
     else switchPet(prefs.getSync('whaleActive', false) as boolean)
+    loadChoices(prefs)
   } catch (_) { switchPet(false) }
 }
 
@@ -65,6 +67,7 @@ function display(whale: boolean): void {
 }
 
 export function switchPet(whale: boolean): void {
+  replaceLeader(whale?1:0)
   AppStorage.setOrCreate('reader', -1)
   AppStorage.setOrCreate('whale', whale)
   try {
@@ -78,6 +81,7 @@ export function switchPet(whale: boolean): void {
 
 export function switchReader(index: number): void {
   if (!Number.isInteger(index) || index < 0 || index >= readers.length) return
+  replaceLeader(index+2)
   AppStorage.setOrCreate('reader', index)
   try {
     prefs?.putSync('reader', index)

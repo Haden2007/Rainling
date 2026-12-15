@@ -6,13 +6,14 @@ new vm.Script(source('src/main/assets/app.js'))
 const ctx=vm.createContext({})
 vm.runInContext(source('shared/logic.js'),ctx)
 const roles=vm.runInContext('readers',ctx)
-assert.equal(roles.length,7)
+assert.equal(roles.length,8)
 roles.forEach((r,i)=>{
   assert.equal(r.scenes.length,7)
   for(const s of r.scenes){
     assert.equal(ctx.readerReply(i,s.question,0),s.reply)
     assert.equal(ctx.readerReply(i,'然后呢',0,s.question),s.follow)
-    assert.ok(ctx.readerSystem(i,s.question).includes(s.reply))
+    const prompt=ctx.readerSystem(i,s.question)
+    assert.ok(!prompt.includes(s.reply)&&prompt.includes(vm.runInContext('details',ctx)[i][r.scenes.indexOf(s)]))
     assert.equal(ctx.directPlan(s.question).length,0)
   }
 })
@@ -31,7 +32,7 @@ for(const custom of [true,false]){
     if(n%300===0)m.tap()
   }
 }
-for (let role=0;role<11;role++) {
+for (let role=0;role<12;role++) {
   const sheet=readFileSync(new URL('shared/guest_'+role+'.webp',import.meta.url))
   assert.equal(sheet.toString('ascii',8,16),'WEBPVP8X')
   assert.equal(sheet.readUIntLE(24,3)+1,2048)
@@ -84,4 +85,66 @@ assert.equal(ctx.guestAction('右眼。'),'special')
 for (const [words,action] of Object.entries({'晚安':'nap','陪你':'heart','占卜':'special','成功':'cheer','放松':'stretch','你好':'wave'})){
   assert.equal(ctx.guestAction(words),action)
 }
-console.log('PASS  motion, eleven atlases and bilateral blinks, taps, drag, 16 walk frames, speech reactions, 49 topics, commands, calculator')
+console.log('PASS  motion, twelve atlases and bilateral blinks, taps, drag, 16 walk frames, speech reactions, 56 topics, commands, calculator')
+const group=vm.runInContext('new Gathering()',ctx)
+const tick=(ms=50,lead=2,extras=512,blocked=false)=>group.tick(ms,lead,extras,300,650,100,100,650,false,blocked,45)
+tick(700)
+assert.equal(group.request,true)
+const seen=[]
+for(let turn=0;turn<4;turn++){
+  const id=group.who
+  seen.push(id)
+  const body=JSON.parse(group.body('DeepSeek','deepseek-v4-flash','少反问'))
+  assert.equal(body.tools,undefined)
+  assert.ok(body.messages[0].content.includes(roles[id-2].notes))
+  assert.ok(body.messages[0].content.includes('原作背景'))
+  assert.ok(body.messages[0].content.includes('少反问'))
+  if(turn)assert.ok(body.messages.some(m=>m.content==='model-'+(turn-1)&&m.role==='user'))
+  group.answer(group.ticket,'model-'+turn)
+  assert.equal(group.line,'model-'+turn)
+  tick(7000)
+}
+assert.equal(seen[0],seen[2]);assert.notEqual(seen[0],seen[1])
+assert.equal(group.talking,false)
+assert.equal(group.events.length,4)
+tick(5000);assert.equal(group.talking,false)
+group.touch(9,'down');group.touch(9,'drag',5000,-5000)
+assert.equal(group.find(9).x,300);assert.equal(group.find(9).y,0)
+group.touch(9,'drag',0,0);group.touch(9,'up');tick()
+assert.equal(group.request,true)
+const token=group.ticket
+tick(50,2,512,true);group.answer(token,'stale')
+assert.equal(group.line,'')
+group.drop(2);tick(100,2,0)
+tick(50,2,16);group.drop(2);tick(100,2,16)
+assert.ok(group.request)
+const cross=JSON.parse(group.body('DeepSeek','demo',''))
+assert.match(cross.messages[0].content,/不同世界/)
+assert.ok(cross.messages[1].content.includes('model-3'))
+group.answer(group.ticket,'')
+assert.equal(group.talking,false)
+assert.equal(group.line,'')
+assert.equal(ctx.preference('简短','展开讲，温柔一点'),'展开讲、温柔')
+assert.equal(ctx.preference('简短','清空偏好'),'')
+assert.equal(ctx.remember([],'用户','密码不要告诉别人').length,0)
+for(const pair of ['23','29','39','45','46','47','48','56','57','58','67','68','78']){
+  assert.ok(ctx.encounter(+pair[0],+pair[1],''),pair)
+}
+console.log('PASS  four live turns, tool isolation, interruption, drag, cooldown, cross-book memory, all 13 same-book pairs')
+const limitTest=vm.runInContext('new Gathering()',ctx)
+for(let i=0;i<6;i++){
+  limitTest.continuous=i===5
+  limitTest.tick(125000,2,512,300,650,100,100,650,false,false,45)
+  assert.equal(limitTest.request,i!==4)
+  limitTest.stop()
+}
+for(const size of [65,108,216]){
+  const party=vm.runInContext('new Gathering()',ctx)
+  party.enabled=false
+  for(let i=0;i<120;i++)party.tick(100,9,511,360-size,790-size,size,0,790-size,true,false,5)
+  assert.equal(party.members.length,10)
+  assert.ok(party.members.every(p=>p.x>=0&&p.y>=0&&p.x<=360-size&&p.y<=790-size))
+}
+console.log('PASS  continuous option, four automatic encounters by default, all 10 characters at 60/100/200 percent')
+
+

@@ -19,7 +19,7 @@ function getImg(name){
 function loadArt(){
   if(!reader&&state.skin)art={skin:getImg('skin'+role+'?v='+skinVersion)}
   else{
-    const slot=role===2&&state.uniform?8+state.uniform:role<2?7+role:role-2
+    const slot=costume(role,state.uniform)
     art={still:getImg('guest_'+slot+'.webp')}
   }
   lastPaint=''
@@ -39,6 +39,23 @@ function draw(){
     if(rows)tile(art.skin,f%8,Math.floor(f/8),8,rows,16,0,386,418)
   }
 }
+const crew=new Gathering()
+let leadY=0,floorY=0,lastGroup=''
+function updateGroup(dt){
+  const hide=stageMode!=='pet'||state.selecting
+  crew.continuous=state.continuous
+  crew.enabled=!hide&&state.social&&state.provider!==LOCAL
+  crew.share=state.share
+  crew.events=state.share?mem.common||[]:[]
+  crew.tick(Math.min(dt,120),role,state.mask,trackWidth,floorY,side,motion.x*trackWidth,leadY,
+    state.walk,state.busy||held||pressing||stageMode!=='pet',state.auto&&mem.gap||state.gap)
+  if(crew.action)motion.react(crew.action)
+  if(crew.request)Phone.meet(crew.body(state.provider,state.model,state.tastes[crew.who]),crew.ticket)
+  const active=crew.find(crew.pending?crew.who:crew.speaker)
+  const data=JSON.stringify({pets:crew.members.filter(p=>p.id!==role&&!hide).map(p=>[p.id,p.x,p.y,p.frame,costume(p.id,state.uniform)]),
+    line:crew.talking&&active?names[active.id]+'  '+(crew.line||'…'):'',cx:active?active.x+side/2:0,cy:active?.y||0})
+  if(data!==lastGroup){Phone.paint(data);lastGroup=data}
+}
 function frame(){
   const now=performance.now(),dt=now-last;last=now
   if(document.hidden||(!floating&&page&&page!=='size'))return
@@ -51,7 +68,8 @@ function frame(){
   if(oldSize!==side){
     canvas.style.width=canvas.style.height=side+'px';oldSize=side
   }
-  const walk=state.walk&&!held&&!pressing&&stageMode==='pet'&&!page
+  if(floating)updateGroup(dt)
+  const walk=!crew.involved(role)&&state.walk&&!held&&!pressing&&stageMode==='pet'&&!page
   motion.tick(dt,trackWidth,side,walk,!!art.skin,state.auto&&mem.gap||state.gap)
   if(!floating)canvas.style.left=Math.round(trackWidth*(page?0.5:motion.x))+'px'
   else if(motion.walking)Phone.move(motion.x)
@@ -59,8 +77,8 @@ function frame(){
 }
 function geometry(data){
   if(!floating||!data)return
-  const [mode,s,e,left,track,x]=data.split(',')
-  stageMode=mode;side=+s;trackWidth=+track;motion.x=+x
+  const [mode,s,e,left,track,x,y,limit]=data.split(',')
+  leadY=+y;floorY=+limit;stageMode=mode;side=+s;trackWidth=+track;motion.x=+x
   $('pet').style.left=left+'px'
   $('pet').style.width=$('pet').style.height=s+'px'
   document.body.style.setProperty('--extra',e+'px')
@@ -77,6 +95,7 @@ function greeting(){return reader?.greeting||(role?'我是蓝汐，来听听海�
 function sync(){
   const old=state
   state=JSON.parse(Phone.state())
+  if(old&&(old.generation!==state.generation||old.share!==state.share))crew.stop()
   mem=state.mem
   mem.books??={}
   mem.lines??={}
@@ -94,15 +113,17 @@ function sync(){
   document.body.style.setProperty('--tint',reader?.tint||(role?'#b5e3ff':'#d6ceff'))
   $('send').disabled=state.busy
   $('pause').textContent=state.walk?'停下':'散步'
+  if(!floating)Phone.selecting(page==='friends'&&!document.hidden)
   $('home').hidden=floating||!!page
   if(floating)return
   $('sheet').hidden=!page||page==='calc'
   $('composer').hidden=!!page&&!['history','device'].includes(page)
   $('calculator').hidden=page!=='calc'
   $('service').textContent=state.provider===DEEP&&state.model===defaultModel(DEEP)?'DeepSeek V4.1 Flash':state.provider+(state.model?' · '+state.model:'')
-  document.querySelectorAll('#tabs button').forEach((b,i)=>b.classList.toggle('active',i===Math.min(role,2)))
-  $('caption').textContent=reader?.era||''
-  $('name').textContent=reader?reader.name+' · '+reader.title:nameOf(role)
+  $('current').textContent=nameOf(role)
+  $('together').textContent=state.mask?'和同伴一起':''
+  $('caption').textContent=''
+  $('name').textContent=nameOf(role)
   $('dress').hidden=!!reader&&role!==2;$('pace').hidden=false
   $('topics').hidden=!reader
   $('ask').textContent=reader?.scenes[topic]?.question||''
@@ -113,11 +134,32 @@ function sync(){
   $('walk').checked=state.walk
   $('seconds').textContent=state.auto?'AI 节奏':'间隔 '+state.gap+' 秒'
   $('start').textContent=state.float?'收回桌宠':'放到桌面散步'
-  if(['history','device'].includes(page))panel(page)
+  if(['history','device','friends'].includes(page)){
+    const pos=$('sheet').scrollTop;panel(page);if(page==='friends')$('sheet').scrollTop=pos
+  }
 }
 function receive(event,data){
+  if(event==='friend'){
+    const [who,op,x,y]=data.split(','),p=crew.find(+who)
+    if(!p)return
+    Phone.touch()
+    if(op==='chat'){crew.stop();p.down=p.held=false;Phone.focus(p.id,p.x,p.y)}
+    else crew.touch(+who,op,+x,+y)
+    return
+  }
+  if(event==='socialResult'){
+    const split=data.indexOf('|'),ticket=+data.slice(0,split)
+    if(ticket!==crew.ticket||!crew.pending||state.busy)return
+    let answer=''
+    try{answer=readAnswer(data.slice(split+1))}catch{}
+    crew.answer(ticket,answer)
+    if(state.share)mem.common=crew.events
+    mem.meetFailed=!answer
+    commit('sync')
+    return
+  }
   if(event==='geometry')return geometry(data)
-  if(event==='hold'){held=data==='1';if(!held)motion.dropped();return}
+  if(event==='hold'){held=data==='1';if(!held){motion.dropped();crew.drop(role)};return}
   if(event==='pressed'){pressing=data==='1';Phone.touch();return}
   if(event==='tap')return tap()
   if(event==='response')return response(data)
@@ -132,7 +174,7 @@ function receive(event,data){
 function tap(){
   Phone.touch()
   motion.tap(!art.skin)
-  if((reader||!floating)&&!state.busy){
+  if(!floating&&!state.busy){
     localText=reader?pick(reader.lines):pick(role?['听，贝壳里藏着海风。','咕噜！接住这串泡泡。','我带了一小块蓝莓蛋糕。']:['角有点痒，轻一点啦。','藏了颗星星，送你！','翅膀准备好啦！'])
     sync()
     if(floating)Phone.mode('bubble')
@@ -147,6 +189,9 @@ function finish(answer,failure=false){
   if(!failure){
     const messages=req.auto?[]:[new Message('user',req.text)]
     messages.push(new Message('assistant',line))
+    if(state.share&&!req.auto&&!directPlan(req.text).length&&!req.proposal){
+      mem.common=remember(remember(mem.common||[],'用户对'+nameOf(role),req.text),nameOf(role),line)
+    }
     mem.books[role]=historyFor().concat(messages).slice(-40)
     mem.action=reader?guestAction(line):actionOf(answer)
     if(state.auto&&aiInterval(answer))mem.gap=aiInterval(answer)
@@ -194,11 +239,13 @@ function send(input,auto=false){
   pending={text,auto,gen:state.generation,proposal}
   const steps=auto?[]:directPlan(text)
   if(steps.length)return runSteps(steps)
+  const taste=auto?state.tastes[role]:preference(state.tastes[role],text)
+  if(taste!==state.tastes[role])Phone.taste(role,taste)
   if(state.provider===LOCAL){
     const prev=historyFor().at(-2)?.content||''
     return finish(reader?readerReply(role-2,text,variation++,prev):localReply(text,role===1))
   }
-  Phone.request(requestBody(state.provider,state.model,historyFor(),text,role===1,state.auto,role-2,proposal),state.generation)
+  Phone.request(requestBody(state.provider,state.model,historyFor(),text,role===1,state.auto,role-2,proposal,taste,state.share?background(mem.common||[]):''),state.generation)
 }
 function idleCheck(){
   if(state.provider===LOCAL||!mem.idle||state.busy||pressing||stageMode!=='pet'||page||document.activeElement===$('input'))return
@@ -241,27 +288,40 @@ function slider(label,key,min,max,step){
   for(const v of (key==='size'?[60,100,150,200]:[15,45,90,180]))btn(v+(key==='size'?'%':' 秒'),()=>{input.value=v;input.oninput()})
 }
 function panel(which){
-  const titles={library:'书中来客',history:'聊天记录',prefs:'聊天设置',size:'桌宠大小',gap:'散步节奏',skin:'换装',device:'设备操作'}
+  const titles={friends:'角色',history:'聊天记录',prefs:'聊天设置',size:'桌宠大小',gap:'散步节奏',skin:'换装',device:'设备操作'}
   $('title').textContent=titles[which]
   $('body').replaceChildren()
   $('sheet').scrollTop=0
-  if(which==='library'){
-    for(const [heading,ids] of [['龙王传说',[2,3]],['诡秘之主',readers.slice(2).map((_,i)=>i+4)]]){
-      elem('h3',heading)
-      const grid=elem('div','',$('body'),'grid')
-      for(const id of ids){
-        const r=readers[id-2],card=btn('',()=>selectRole(id),grid,'card')
-        card.style.background='linear-gradient('+r.tint+',white)'
-        if(id===role)card.style.borderColor=r.accent
-        const portrait=elem('i','',card)
-        if(id===2)portrait.style.background="url(suit_"+state.uniform+".png) center / contain no-repeat"
-        else if(id===8)portrait.style.background="url('amon.png') center / contain no-repeat"
-        else portrait.style.backgroundPosition=((id-2)%3)*50+'% '+Math.floor((id-2)/3)*100+'%'
-        elem('b',r.name,card).style.color=r.accent
-        elem('small',r.title,card)
-      }
+  if(which==='friends'){
+    elem('h3','一起散步 · '+(1+names.filter((_,id)=>state.mask&(1<<id)).length)+' / 10')
+    btn('全部加入',()=>Phone.change('mask',1023))
+    btn('只留当前',()=>Phone.change('mask',0))
+    const row=elem('div','',$('body'),'actors')
+    for(const id of [2,9,3,4,5,6,7,8,0,1]){
+      const on=!!(state.mask&(1<<id))
+      const line=elem('div','',row,'actor'+(id===role?' selected':''))
+      const select=btn(names[id],()=>selectRole(id),line)
+      const pic=elem('i','',select)
+      if(id>=3&&id<=7){
+          pic.style.background='url(bookplate.png) no-repeat '+((id-2)%3)*50+'% '+Math.floor((id-2)/3)*100+'% / 300% 200%'
+        }else if(id<2)pic.style.background='url('+(id?'whale':'dragon')+'.png) no-repeat 0 0 / 300% 300%'
+        else pic.style.background='url('+(id===9?'guyue':id===8?'amon':'suit_'+state.uniform)+'.png) center / contain no-repeat'
+      const toggle=btn(id===role?'当前':on?'✓':'＋',()=>Phone.change('mask',state.mask^(1<<id)),line,on?'joined':'')
+      toggle.disabled=id===role
+      toggle.setAttribute('aria-label',(on?'收回':'加入')+names[id])
     }
-    elem('p','轻触选人。每人有七组话题，可追问「然后呢」。每人有自己的专属动作。轻触互动，双击聊天，长按提起。')
+    elem('p','点名字切换，点 ＋ 一起散步。双击桌宠聊天，长按拖近让两位相遇。')
+    for(const [k,t] of [['social','相遇时 AI 对话'],['continuous','持续自动交流'],['share','角色共享最近 10 条聊天']]){
+      if(k==='continuous'&&!state.social)continue
+      const line=elem('label',t),box=elem('input','',line)
+      box.type='checkbox';box.checked=state[k]
+      box.onchange=()=>{if(k==='share'&&!box.checked){mem.common=[];commit('clear')}Phone.change(k,+box.checked)}
+    }
+    elem('p',state.provider===LOCAL?'当前离线，相遇时不会生成对话。':(mem.meetFailed?'上次相遇请求失败，请检查模型设置。':'')+'每次相遇调用模型 2 次，舞麟和古月 4 次。默认最多自动相遇 4 次，持续模式不限次数，至少间隔 90 秒。手动拖近另计。共享包括你与角色的聊天，关闭即清空。')
+    elem('h3',nameOf(role)+'的表达偏好')
+    elem('p',state.tastes[role]||'聊天时告诉 TA 你喜欢的说话方式，也可以点下面的词。')
+    for(const word of ['简短','温柔一点','少反问','甜一点','清空偏好'])btn(word,()=>Phone.taste(role,preference(state.tastes[role],word)))
+    if(!state.float)btn('放到桌面散步',()=>{closePanel();Phone.command('toggle')},$('body'),'primary')
   }else if(which==='size'){
     const preview=elem('div');preview.id='preview';preview.append(canvas)
     slider('当前大小','size',60,200,5)
@@ -288,7 +348,7 @@ function panel(which){
     btn('选择图集',()=>Phone.command('pick'))
     btn('恢复默认',()=>Phone.command('reset'))
   }else if(which==='history'){
-    btn('清空本次对话',()=>{delete mem.books[role];delete mem.lines[role];commit('clear')})
+    btn('清空本次对话',()=>{mem.common=[];delete mem.books[role];delete mem.lines[role];commit('clear')})
     for(const m of historyFor())elem('div',m.content,$('body'),'message'+(m.role==='user'?' me':''))
     if(state.busy)elem('p','正在回复…')
     requestAnimationFrame(()=>$('sheet').scrollTop=$('sheet').scrollHeight)
@@ -350,7 +410,7 @@ function handle(action){
     case 'ask':send(reader.scenes[topic].question);return nextTopic()
     case 'calc':return send('打开计算器')
     case 'uncalc':return floating?Phone.mode('chat'):goBack()
-    default:page=action;sync();if(!['device','history'].includes(page))panel(page)
+    default:page=action;sync();if(!['device','history','friends'].includes(page))panel(page)
   }
 }
 document.addEventListener('click',e=>{
@@ -373,6 +433,7 @@ $('composer').onsubmit=e=>{
 }
 $('walk').onchange=e=>Phone.change('walk',+e.target.checked)
 $('idle').onchange=e=>{mem.idle=e.target.checked;if(mem.idle&&mem.count>=4)mem.count=0;Phone.touch();commit('sync')}
+if(!floating)document.addEventListener('visibilitychange',()=>{Phone.selecting(page==='friends'&&!document.hidden);if(!document.hidden)sync()})
 if(!floating)canvas.onclick=tap
 if(floating)$('composer').hidden=true
 sync()

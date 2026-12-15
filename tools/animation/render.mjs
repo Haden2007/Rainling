@@ -339,17 +339,18 @@ function render(n,index){
   return canvas
 }
 const frames=[0,7,10,85,99,26,36,44,52,60,66,76]
-const sheet=createCanvas(112*frames.length,11*112)
+const sheet=createCanvas(112*frames.length,12*112)
 const preview=sheet.getContext('2d')
 preview.fillStyle='#e9e8f2';preview.fillRect(0,0,sheet.width,sheet.height)
 const check=process.argv.includes('--preview')
-for(let n=0;n<11;n++){
+for(let n=0;n<12;n++){
+  if(process.argv.includes("--yue")&&n!==11&&n!==0)continue
   const atlas=createCanvas(unit*8,unit*16)
   const panel=atlas.getContext('2d')
   for(let j=0;j<128;j++){
     if(check&&!frames.includes(j))continue
     const frame=render(n,j)
-    if(!check&&j===0&&(n===0||n>=9))writeFileSync(dir+'suit_'+(n?n-8:0)+'.png',frame.toBuffer('image/png'))
+    if(!check&&j===0&&(n===0||n>=9))writeFileSync(dir+(n===11?'guyue':'suit_'+(n?n-8:0))+'.png',frame.toBuffer('image/png'))
     panel.drawImage(frame,j%8*unit,Math.floor(j/8)*unit)
     if(frames.includes(j))preview.drawImage(frame,frames.indexOf(j)*112,n*112,112,112)
   }
@@ -360,4 +361,4 @@ for(let n=0;n<11;n++){
     console.log('Rig',n,out.length)
   }
 }
-writeFileSync('../../docs/poses19.png',sheet.toBuffer('image/png'))
+writeFileSync(process.argv.includes('--yue')?'../../docs/yue-frames.png':'../../docs/poses19.png',sheet.toBuffer('image/png'))

@@ -138,7 +138,7 @@ export function guestAction(text: string): string {
   if (/休息|放松|歇会|伸懒腰/.test(text)) return 'stretch'
   if (/没事的|陪你|抱抱|喜欢|想念|在乎|心疼/.test(text)) return 'heart'
   if (/成功|太好|漂亮|万岁|厉害|做到了/.test(text)) return 'cheer'
-  if (/锻造|金光|魂兽|元素|万兽台|灵摆|占卜|苏茜|侦探|诗|阿蒙|乌鸦|军团|单片眼镜|右眼|源堡|时之虫/.test(text)) return 'special'
+  if (/元素使|冰花|雪花|锻造|金光|魂兽|元素|万兽台|灵摆|占卜|苏茜|侦探|诗|阿蒙|乌鸦|军团|单片眼镜|右眼|源堡|时之虫/.test(text)) return 'special'
   return 'wave'
 }
 
