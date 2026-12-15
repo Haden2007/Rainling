@@ -302,10 +302,8 @@ function panel(which){
       const line=elem('div','',row,'actor'+(id===role?' selected':''))
       const select=btn(names[id],()=>selectRole(id),line)
       const pic=elem('i','',select)
-      if(id>=3&&id<=7){
-          pic.style.background='url(bookplate.png) no-repeat '+((id-2)%3)*50+'% '+Math.floor((id-2)/3)*100+'% / 300% 200%'
-        }else if(id<2)pic.style.background='url('+(id?'whale':'dragon')+'.png) no-repeat 0 0 / 300% 300%'
-        else pic.style.background='url('+(id===9?'guyue':id===8?'amon':'suit_'+state.uniform)+'.png) center / contain no-repeat'
+      const slot=costume(id,state.uniform)
+      pic.style.background='url(faces21.png) no-repeat '+(slot%4)*100/3+'% '+Math.floor(slot/4)*50+'% / 400% 300%'
       const toggle=btn(id===role?'当前':on?'✓':'＋',()=>Phone.change('mask',state.mask^(1<<id)),line,on?'joined':'')
       toggle.disabled=id===role
       toggle.setAttribute('aria-label',(on?'收回':'加入')+names[id])

@@ -52,7 +52,7 @@ export function bond(a:number,b:number):string{
   }
   return (a>=4&&a<=8&&b>=4&&b<=8)?'同一世界不同时间的相遇。根据年代和阵营处理态度，不凭空相认，不泄露隐秘身份。':'来自不同世界，素不相识。从对方的衣着、随身物件、口音或兴趣搭话，不会凭空知道对方的经历或能力。'
 }
-const looks:string[]=['紫晶龙角和小翅膀','海星帽和鲸尾','黑色短发、蓝银草','银色长发、紫眸','黑礼帽和怀表','绿裙，金毛犬苏茜','白衬衫和诗集','红发黑甲、羽翼','尖顶软帽，右眼单片眼镜','高马尾、金饰和青白衣裙']
+const looks:string[]=['紫晶龙角和小翅膀','海星帽和鲸尾','黑发、脑后短辫，武魂蓝银草','银色长发、紫眸、鳞片发饰','黑色高礼帽、怀表链，随身带着黄水晶灵摆','金色卷发、绿裙，身边常有金毛犬苏茜','绿眼睛、披在肩头的外套和诗集','红发黑甲、眉心火焰印记、羽翼','尖顶软帽，右眼单片眼镜','高马尾、金饰和青白衣裙']
 export function sceneBody(provider:string,model:string,who:number,other:number,history:string[],taste:string,last:string,story:string=''):string{
   const character=who>=2?readers[who-2].notes:styles[who]
   const system='这是桌宠之间的实时对话。只扮演'+names[who]+'。'+character+

@@ -1,4 +1,5 @@
 import { online } from '../core/Luna'
+import { Portrait } from './Portrait'
 import { PadCalc } from './PadCalc'
 import { LengthMetrics } from '@kit.ArkUI'
 import { common } from '@kit.AbilityKit'
@@ -173,13 +174,14 @@ struct Index {
   @Builder
   characterItem(id:number){
     Row(){
-      Text(names[id]).layoutWeight(1).fontSize(16).fontWeight(FontWeight.Medium).fontColor(id===this.selectedActor()?'#FFFFFF':INK)
+      Portrait({ index: id, side: 38 }).onClick(() => this.choose(id))
+      Text(names[id]).layoutWeight(1).maxLines(1).minFontSize(11).maxFontSize(16).fontWeight(FontWeight.Medium).fontColor(id===this.selectedActor()?'#FFFFFF':INK)
         .height(46).onClick(()=>this.choose(id))
       Button(id===this.selectedActor()?'当前':(this.friendMask&(1<<id))!==0?'✓':'＋').fontSize(13).height(32).width(42).padding(0)
         .enabled(id!==this.selectedActor()).backgroundColor((this.friendMask&(1<<id))!==0?PURPLE:'#F3F0FA')
         .fontColor((this.friendMask&(1<<id))!==0?'#FFFFFF':PURPLE)
         .onClick(()=>saveChoice('mask',this.friendMask^(1<<id)))
-    }.layoutWeight(1).padding({left:12,right:7}).borderRadius(15).backgroundColor(id===this.selectedActor()?PURPLE:'#FFFFFF')
+    }.layoutWeight(1).padding({left:4,right:6}).borderRadius(15).backgroundColor(id===this.selectedActor()?PURPLE:'#FFFFFF')
   }
 
   private changeSize(value: number, commit: boolean): void {

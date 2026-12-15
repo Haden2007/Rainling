@@ -60,5 +60,5 @@ for(const all of [false,true]){
     const data=g.getImageData(0,0,w,h).data,palette=quantize(data,256,{format:'rgb565'})
     gif.writeFrame(applyPalette(data,palette,'rgb565'),w,h,{palette,delay,repeat:0})
   }
-  gif.finish();writeFileSync('../../docs/'+(all?'cast20':'wardrobe20')+'.gif',gif.bytes())
+  gif.finish();writeFileSync('../../docs/'+(all?'cast21':'wardrobe21')+'.gif',gif.bytes())
 }
