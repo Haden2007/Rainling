@@ -148,9 +148,9 @@ export struct Composer {
   build() {
     Row({ space: 6 }) {
       TextInput({ text: this.text, placeholder: this.small ? '聊一聊' : '说点什么…' })
-        .layoutWeight(1).height(this.small ? 30 : 44).backgroundColor('#FFFFFF')
-        .fontColor('#322747').placeholderColor('#88819A').fontSize(this.small ? 12 : 15)
-        .padding({ left: this.small ? 9 : 16, right: 5 }).maxLength(1500)
+        .layoutWeight(1).height(this.small ? 40 : 44).backgroundColor('#FFFFFF')
+        .fontColor('#322747').placeholderColor('#88819A').fontSize(15)
+        .padding({ left: this.small ? 12 : 16, right: 5 }).maxLength(1500)
         .onFocus(() => { AppStorage.setOrCreate('typing', true) })
         .onBlur(() => { AppStorage.setOrCreate('typing', false) })
         .onChange((value) => {
@@ -158,8 +158,8 @@ export struct Composer {
           if (this.small) this.draft = value
         }).enterKeyType(EnterKeyType.Send)
         .onSubmit(() => this.submit())
-      Button('↑').fontSize(this.small ? 18 : 24).fontColor(Color.White)
-        .width(this.small ? 30 : 44).height(this.small ? 30 : 44).padding(0)
+      Button('↑').fontSize(this.small ? 21 : 24).fontColor(Color.White)
+        .width(this.small ? 40 : 44).height(this.small ? 40 : 44).padding(0)
         .backgroundColor('#6852B7').enabled(!this.busy && this.text.trim().length > 0)
         .onClick(() => this.submit()).accessibilityText('发送')
     }.width('100%')

@@ -111,6 +111,7 @@ function sync(){
   for(const id of ['speech','say','bubble'])if($(id).textContent!==text){$(id).textContent=text;$(id).scrollTop=0}
   document.body.style.setProperty('--brand',reader?.accent||(role?'#236bb5':'#6651ae'))
   document.body.style.setProperty('--tint',reader?.tint||(role?'#b5e3ff':'#d6ceff'))
+  $('chatName').textContent=nameOf(role)
   $('send').disabled=state.busy
   $('pause').textContent=state.walk?'停下':'散步'
   if(!floating)Phone.selecting(page==='friends'&&!document.hidden)

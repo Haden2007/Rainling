@@ -48,14 +48,19 @@ small{font-size:12px;color:var(--faint);line-height:1.65}
 #expr,#value{text-align:right;padding:0 8px;overflow:auto;white-space:nowrap}
 #expr{height:24px;color:var(--faint)}#value{height:41px;font-size:23px;font-weight:bold}
 .float{background:transparent}
-.float #composer{padding:0;left:10px;bottom:auto;top:calc(var(--extra) - 52px);transform:none;width:calc(100% - 20px);background:none}
-.float #input{height:42px;background:#f3f1fa;font-size:14px}
+.float #composer{padding:0;max-width:none;left:10px;bottom:auto;top:calc(var(--extra) - 52px);transform:none;width:calc(100% - 20px);background:none}
+.float #input{height:42px;background:white;font-size:15px}
 .float #send{height:40px;width:40px}
 #talk,#bubble{height:var(--extra);background:#fff;border-radius:20px;padding:10px}
+#talk{display:flex;flex-direction:column;gap:4px;background:#f8f6ff;padding:0 7px 60px}
+.resizeBar{display:flex;align-items:center;gap:7px;flex:0 0 44px;font-size:16px}
+.resizeBar small{color:var(--faint);font-size:12px}
+.resizeBar span{display:grid;place-items:center;font-size:21px;width:30px;height:30px;background:#ede7ff;color:#6348ad;border-radius:11px;margin:0 5px}
+.resizeBar span:first-child{margin-right:auto}.resizeBar span:last-child{margin-left:auto}
 #talk .line{justify-content:space-between;gap:0}
-#talk button{margin:0;color:var(--brand);font-size:13px;padding:6px 7px}
+#talk button{margin:0;color:var(--brand);font-size:13px;padding:5px 7px;background:none}
 #talk button:last-child{color:#9f4561}
-#say{height:calc(100% - 78px);overflow:auto;padding:3px 6px;font-size:14px}
+#say{flex:1;min-height:0;overflow:auto;overflow-wrap:anywhere;white-space:pre-wrap;padding:8px 12px;font-size:16px;line-height:24px;background:white;border-radius:14px}
 #bubble{padding:12px 16px;height:calc(var(--extra) - 8px);overflow:hidden;line-height:20px;font-size:14px}
 #pet{position:absolute;bottom:0}
 .float #calculator{height:var(--extra);overflow:auto}
