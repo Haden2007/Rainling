@@ -39,6 +39,8 @@ struct Index {
     this.timer = setInterval(() => { this.connected = online() }, 5000)
     this.scroller.scrollEdge(Edge.Top)
   }
+  @StorageLink('desktopReady') desktopReady: boolean = false
+  @StorageLink('play') play: boolean = false
   @StorageLink('uniform') uniform: number = 0
   @StorageLink('reader') @Watch('newTopics') reader: number = -1
   @State topicIndex: number = 0
@@ -269,7 +271,7 @@ struct Index {
 
   @Builder
   home() {
-    Column({ space: 15 }) {
+    Column({ space: 10 }) {
       Row() {
         Column({ space: 3 }) {
           Text('云海桌宠').fontSize(25).fontWeight(FontWeight.Bold).fontColor(INK)
@@ -302,7 +304,7 @@ struct Index {
           } else {
             Stage({ live: this.front && this.panel === '' })
           }
-        }.width('100%').height(203)
+        }.width('100%').height(175)
         Scroll() {
           Text(this.speech).fontSize(15).lineHeight(22).fontColor(INK)
             .width('100%').padding({ left: 15, right: 15, top: 11, bottom: 11 })
@@ -353,6 +355,15 @@ struct Index {
           })
         }.width('100%')
       }
+      Row() {
+        Column({ space: 3 }) {
+          Text('桌面互动').fontSize(15).fontColor(INK)
+          Text(!this.play ? '沿图标攀爬、跳跃和荡秋千' : !this.walk ? '请打开自动散步' : this.desktopReady?'仅在桌面读取图标位置':'需开启桌面互动无障碍服务或连接模拟器助手')
+            .fontSize(12).fontColor(MUTED)
+        }.layoutWeight(1).alignItems(HorizontalAlign.Start)
+        Toggle({ type: ToggleType.Switch, isOn: this.play }).selectedColor(this.whale ? BLUE : PURPLE)
+          .onChange((on:boolean) => saveChoice('play',on))
+      }.width('100%')
       if (this.provider !== LOCAL) {
         Row() {
           Column({ space: 4 }) {

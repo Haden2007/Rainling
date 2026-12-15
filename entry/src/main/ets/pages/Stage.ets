@@ -1,4 +1,6 @@
-import { updateGroup, dropLead, track, progress, step } from '../core/Roam'
+import { Playground } from '../core/Playground'
+import { SwingSeat } from './SwingSeat'
+import { updatePlay, updateGroup, dropLead, track, progress, step } from '../core/Roam'
 import { Motion } from '../core/Motion'
 import { greet } from '../core/Chat'
 
@@ -28,7 +30,11 @@ export struct Stage {
   @StorageLink('whale') whale: boolean = false
   @StorageLink('touchPose') @Watch('tapPose') touchPose: number = 0
   @StorageLink('pressed') pressed: boolean = false
-  private tapPose(): void { this.motion.tap(this.reader>=0||this.rows === 3) }
+  private play:Playground=new Playground()
+  private resumeAt:number=0
+  @State angle:number=0
+  @State swing:boolean=false
+  private tapPose(): void { this.resumeAt=Date.now()+1950; this.motion.tap(this.reader>=0||this.rows === 3) }
   @StorageLink('pulse') @Watch('respond') pulse: number = 0
   @State frame: number = 0
   @State guest: number = 0
@@ -70,14 +76,19 @@ export struct Stage {
         this.motion.dropped()
         dropLead()
       }
+      if(this.dragging)this.play.release()
       this.held = this.dragging
     }
-    const meeting=this.roaming&&updateGroup(now-this.last,this.motion,this.dragging||this.pressed,this.walk,this.aiWalk&&this.aiGap?this.aiGap:this.gap)
-    this.motion.tick(now - this.last, distance, this.side, !meeting&&this.walk && !this.previewSize && (!this.roaming || (!this.dragging && !this.expanded && !this.pressed)), this.reader < 0 && this.rows !== 3, this.aiWalk && this.aiGap ? this.aiGap : this.gap)
+    const meeting=this.roaming&&updateGroup(now-this.last,this.motion,this.dragging||this.pressed,this.walk,this.aiWalk&&this.aiGap?this.aiGap:this.gap,this.play.phase!=='')
+    const playing=this.roaming&&!this.dragging&&now>=this.resumeAt&&updatePlay(this.play,now-this.last,this.motion,
+      this.pressed||meeting||!!AppStorage.get<boolean>('busy'),this.walk,this.aiWalk&&this.aiGap?this.aiGap:this.gap)
+    this.angle=playing?this.play.angle:0
+    this.swing=playing&&this.play.phase==='swing'
+    this.motion.tick(now - this.last, distance, this.side, !playing&&!meeting&&this.walk && !this.previewSize && (!this.roaming || (!this.dragging && !this.expanded && !this.pressed)), this.reader < 0 && this.rows !== 3, this.aiWalk && this.aiGap ? this.aiGap : this.gap)
     if (this.roaming && this.motion.walking) step(this.motion.x)
     this.last = now
     this.frame = this.motion.frame
-    this.guest = this.motion.guestFrame(this.roaming && this.dragging)
+    this.guest = playing ? this.play.frame : this.motion.guestFrame(this.roaming && this.dragging)
     this.left = this.roaming ? 0 : Math.round(distance * this.motion.x)
   }
 
@@ -102,6 +113,8 @@ export struct Stage {
       Ellipse().width(this.side * 0.54).height(this.side * 0.065).fill(this.roaming ? '#00000000' : '#29544599')
         .translate({ x: this.left + this.side * 0.23 })
       Stack({ alignContent: Alignment.TopStart }) {
+        if(this.swing){ SwingSeat({ side:this.side }) }
+        Stack({alignContent:Alignment.TopStart}){
         if (this.reader >= 0 || this.rows === 3) {
           Image(this.castAtlas()).objectFit(ImageFit.Fill)
             .width(this.side * 8).height(this.side * 16)
@@ -112,7 +125,11 @@ export struct Stage {
             .position({ x: -(this.frame % 8) * 192 / 208 * this.side,
               y: -Math.floor(this.frame / 8) * this.side })
         }
+        }.width('100%').height('100%').clip(true)
+        .scale({ x:this.swing?.74:1, y:this.swing?.74:1 })
+        .translate({y:this.swing?this.side*.015:0})
       }
+      .rotate({angle:this.angle,centerX:'50%',centerY:this.swing?'0%':'50%'})
       .width(this.reader >= 0 || this.rows === 3 ? this.side : this.side * 192 / 208).height(this.side).clip(true)
       .translate({ x: this.left, y: 0 })
       .onClick(() => { if (!this.roaming) { greet(); if (this.reader < 0) this.motion.tap(this.rows === 3) } }).accessibilityText('和桌宠打招呼')

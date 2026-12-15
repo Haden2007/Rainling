@@ -13,5 +13,5 @@ function script(name,part=false){
   if(part) raw=raw.split('@Component')[0]
   return stripTypeScriptTypes(raw).replace(/^import .+$/gm,'').replace(/^export /gm,'')
 }
-const shared=['Motion','Friends','Readers','Arithmetic','Protocol'].map(n=>script('core/'+n+'.ts')).join('\n')
+const shared=['Motion','Playground','Friends','Readers','Arithmetic','Protocol'].map(n=>script('core/'+n+'.ts')).join('\n')
 writeFileSync('shared/logic.js',shared+'\n'+script('pages/Whale.ets',true))

@@ -3,13 +3,30 @@ import { common } from '@kit.AbilityKit'
 import { BusinessError } from '@kit.BasicServicesKit'
 
 import { saveChoice } from './Choices'
+import { Playground } from './Playground'
+import { desktopIcons, stopDesk } from './Desk'
 import { Party } from './Party'
 import { switchPet, switchReader } from './Skin'
 import { Motion } from './Motion'
 let party:Party|undefined
+let boxes:number[][]=[]
+let mainPlay:Playground|undefined
+export function updatePlay(play:Playground,dt:number,m:Motion,blocked:boolean,walk:boolean,gap:number):boolean{
+  if(panel||changing||!pet)return false
+  mainPlay=play
+  const active=play.tick(dt,boxes,track(),ground()/scale,sizeVP,x/scale,y/scale,walk,blocked,gap)
+  if(active){
+    move(play.x*scale,play.y*scale)
+    m.x=progress()
+    if(!play.phase)m.dropped()
+  }
+  return active
+}
 export function dropLead():void{party?.drop()}
-export function updateGroup(dt:number,m:Motion,blocked:boolean,walk:boolean,gap:number):boolean{
+export function updateGroup(dt:number,m:Motion,blocked:boolean,walk:boolean,gap:number,playing:boolean=false):boolean{
   if(!party)return false
+  if(!panel && !changing)boxes=walk?desktopIcons(scale,screenW/scale,screenH/scale):[]
+  party.setDesk(boxes,playing,mainPlay?.ladder||[])
   return party.tick(dt,m,blocked||panel||changing,walk,gap,scale,track(),ground()/scale,sizeVP,x/scale,y/scale)
 }
 let pet: window.Window | undefined = undefined
@@ -76,6 +93,7 @@ export function progress(): number { return x / Math.max(1, screenW - length) }
 function ground(): number { return Math.round(screenH - length) }
 
 export function bottom(): void {
+  mainPlay?.release()
   pinned = false
   y = ground()
   expand(false)
@@ -258,6 +276,9 @@ export async function dismiss(): Promise<void> {
   clearTimeout(resizeTimer)
   try { display.off('change', rotateScreen) } catch (_) {}
   if (AppStorage.get<string>('calcHost') === 'float') AppStorage.setOrCreate('calcHost', '')
+  stopDesk()
+  mainPlay=undefined
+  boxes=[]
   party?.close();party=undefined
   const old = pet
   pet = undefined

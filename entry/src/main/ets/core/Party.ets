@@ -18,6 +18,8 @@ class Surface{
   top:number=-1
   width:number=0
   height:number=0
+  angle:number=0
+  swing:boolean=false
   frame:number=-1
   atlas:number=-1
   message:string=''
@@ -88,13 +90,24 @@ export class Party{
     this.views.forEach((s:Surface)=>s.close())
     this.views.clear()
   }
+  private ladder:number[]=[]
+  setDesk(boxes:number[][],active:boolean,ladder:number[]):void{
+    this.group.desks=boxes;this.group.playing=active;this.ladder=ladder
+  }
+  private showLadder(id:number,scale:number,r:number[],keep:number[]):void{
+    if(r.length!==4)return
+    keep.push(id)
+    this.show(id,scale,r[0],r[1],r[2],r[3],0,0,'')
+  }
   drop():void{this.group.drop(actorId())}
-  private show(id:number,scale:number,x:number,y:number,w:number,h:number,atlas:number,frame:number,line:string):void{
+  private show(id:number,scale:number,x:number,y:number,w:number,h:number,atlas:number,frame:number,line:string,angle:number=0,swing:boolean=false):void{
     let s=this.views.get(id)
     const left=Math.round(x*scale),top=Math.round(y*scale),width=Math.round(w*scale),height=Math.round(h*scale)
     if(!s){s=new Surface(id);this.views.set(id,s)}
     if(s.closed)return
     if(s.width!==width)s.store.setOrCreate('side',w)
+    if(s.angle!==angle){s.angle=angle;s.store.setOrCreate('angle',angle)}
+    if(s.swing!==swing){s.swing=swing;s.store.setOrCreate('swing',swing)}
     if(s.frame!==frame){s.frame=frame;s.store.setOrCreate('frame',frame)}
     if(s.atlas!==atlas){s.atlas=atlas;s.store.setOrCreate('atlas',atlas)}
     if(s.message!==line){s.message=line;s.store.setOrCreate('message',line)}
@@ -106,7 +119,7 @@ export class Party{
   tick(dt:number,m:Motion,blocked:boolean,walk:boolean,gap:number,scale:number,width:number,floor:number,side:number,x:number,y:number):boolean{
     const g=this.group,lead=actorId()
     const mask=AppStorage.get<number>('mask')||0
-    if(!mask&&!this.views.size&&!g.talking)return false
+    if(!mask&&!this.views.size&&!g.talking&&!this.ladder.length)return false
     const hide=!!AppStorage.get<boolean>('expanded')||(!!AppStorage.get<boolean>('selecting')&&!!AppStorage.get<boolean>('front'))
     g.continuous=AppStorage.get<boolean>('continuous')===true
     g.enabled=!hide&&AppStorage.get<boolean>('social')===true&&AppStorage.get<string>('provider')!==LOCAL
@@ -116,10 +129,12 @@ export class Party{
     if(g.action)m.react(g.action)
     if(g.request)mingle(g)
     const keep:number[]=[]
+    if(!hide)this.showLadder(-2,scale,this.ladder,keep)
     for(const p of g.members){
       if(hide||p.id===lead)continue
+      this.showLadder(-3-p.id,scale,p.play.ladder,keep)
       keep.push(p.id)
-      this.show(p.id,scale,p.x,p.y,side,side,costume(p.id,AppStorage.get<number>('uniform')||0),p.frame,'')
+      this.show(p.id,scale,p.x,p.y,side,side,costume(p.id,AppStorage.get<number>('uniform')||0),p.frame,'',p.play.angle,p.play.phase==='swing')
     }
     const speaker=g.find(g.pending?g.who:g.speaker)
     if(g.talking&&speaker){

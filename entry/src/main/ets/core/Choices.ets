@@ -7,6 +7,7 @@ export function actorId():number{
 }
 export function loadChoices(store:preferences.Preferences):void{
   settings=store
+  AppStorage.setOrCreate('play',store.getSync('play',false) as boolean)
   AppStorage.setOrCreate('chatWidth',store.getSync('chatWidth',344) as number)
   AppStorage.setOrCreate('chatHeight',store.getSync('chatHeight',274) as number)
   AppStorage.setOrCreate('mask',(store.getSync('mask',0) as number)&1023&~(1<<actorId()))

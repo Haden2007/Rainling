@@ -31,18 +31,38 @@ function tile(img,col,row,cols,rows,x=0,y=0,w=418,h=418){
 }
 function draw(){
   const f=art.skin?motion.frame:motion.guestFrame(held)
-  if(lastPaint===f)return
-  lastPaint=f;c.clearRect(0,0,418,418)
-  if(!art.skin)tile(art.still,f%8,Math.floor(f/8),8,16)
+  const sprite=playing&&!art.skin?play.frame:f
+  const key=playing?sprite+'|'+play.phase+'|'+play.angle:sprite
+  if(lastPaint===key)return
+  lastPaint=key;c.clearRect(0,0,418,418)
+  c.save()
+  if(playing){
+    const swing=play.phase==='swing'
+    c.translate(209,swing?0:209);c.rotate(play.angle*Math.PI/180);c.translate(-209,swing?0:-209)
+    if(swing){
+      for(const [color,size] of [['#543666',12],['#ffdc91',6]]){
+        c.lineCap='round';c.lineWidth=size;c.strokeStyle=color;c.beginPath()
+        c.moveTo(174,0);c.lineTo(121,307);c.lineTo(297,307);c.lineTo(244,0);c.stroke()
+      }
+      c.translate(209,370);c.scale(.74,.74);c.translate(-209,-418)
+    }
+  }
+  if(!art.skin)tile(art.still,sprite%8,Math.floor(sprite/8),8,16)
   else{
     const rows=sheetRows(art.skin.naturalWidth,art.skin.naturalHeight)
     if(rows)tile(art.skin,f%8,Math.floor(f/8),8,rows,16,0,386,418)
   }
+  c.restore()
 }
-const crew=new Gathering()
+const crew=new Gathering(),play=new Playground()
+let icons=[],playing=false,playWait=0
+function desktopBoxes(){
+  crew.desks=state?.play&&state.deskReady?platforms(icons,state.density,trackWidth+side,floorY+side):[]
+}
 let leadY=0,floorY=0,lastGroup=''
 function updateGroup(dt){
   const hide=stageMode!=='pet'||state.selecting
+  crew.playing=!!play.phase
   crew.continuous=state.continuous
   crew.enabled=!hide&&state.social&&state.provider!==LOCAL
   crew.share=state.share
@@ -52,7 +72,8 @@ function updateGroup(dt){
   if(crew.action)motion.react(crew.action)
   if(crew.request)Phone.meet(crew.body(state.provider,state.model,state.tastes[crew.who]),crew.ticket)
   const active=crew.find(crew.pending?crew.who:crew.speaker)
-  const data=JSON.stringify({pets:crew.members.filter(p=>p.id!==role&&!hide).map(p=>[p.id,p.x,p.y,p.frame,costume(p.id,state.uniform)]),
+  const ladders=hide?[]:crew.members.map(p=>p.id===role?play.ladder:p.play.ladder).filter(a=>a.length)
+  const data=JSON.stringify({ladders,pets:crew.members.filter(p=>p.id!==role&&!hide).map(p=>[p.id,p.x,p.y,p.frame,costume(p.id,state.uniform),p.play.angle,p.play.phase==="swing"]),
     line:crew.talking&&active?names[active.id]+'  '+(crew.line||'…'):'',cx:active?active.x+side/2:0,cy:active?.y||0})
   if(data!==lastGroup){Phone.paint(data);lastGroup=data}
 }
@@ -70,7 +91,15 @@ function frame(){
   }
   if(floating)updateGroup(dt)
   const walk=!crew.involved(role)&&state.walk&&!held&&!pressing&&stageMode==='pet'&&!page
-  motion.tick(dt,trackWidth,side,walk,!!art.skin,state.auto&&mem.gap||state.gap)
+  playWait=Math.max(0,playWait-dt)
+  playing=floating&&playWait<=0&&stageMode==='pet'&&!held&&play.tick(dt,crew.desks,trackWidth,floorY,side,motion.x*trackWidth,leadY,state.walk&&state.play,
+    pressing||crew.involved(role)||state.busy||playWait>0,state.auto&&mem.gap||state.gap)
+  if(playing){
+    motion.x=play.x/Math.max(1,trackWidth);leadY=play.y
+    Phone.playAt(play.x,play.y)
+    if(!play.phase)motion.dropped()
+  }
+  motion.tick(dt,trackWidth,side,walk&&!playing,!!art.skin,state.auto&&mem.gap||state.gap)
   if(!floating)canvas.style.left=Math.round(trackWidth*(page?0.5:motion.x))+'px'
   else if(motion.walking)Phone.move(motion.x)
   draw(now)
@@ -79,6 +108,7 @@ function geometry(data){
   if(!floating||!data)return
   const [mode,s,e,left,track,x,y,limit]=data.split(',')
   leadY=+y;floorY=+limit;stageMode=mode;side=+s;trackWidth=+track;motion.x=+x
+  desktopBoxes()
   $('pet').style.left=left+'px'
   $('pet').style.width=$('pet').style.height=s+'px'
   document.body.style.setProperty('--extra',e+'px')
@@ -96,6 +126,7 @@ function sync(){
   const old=state
   state=JSON.parse(Phone.state())
   if(old&&(old.generation!==state.generation||old.share!==state.share))crew.stop()
+  if(floating)desktopBoxes()
   mem=state.mem
   mem.books??={}
   mem.lines??={}
@@ -132,6 +163,9 @@ function sync(){
   $('idle').checked=!!mem.idle
   $('automatic').hidden=state.provider===LOCAL
   $('calls').textContent='本次已用 '+(mem.count||0)+' / 4 次'
+  $('play').checked=state.play
+  $('playInfo').textContent=!state.play?'在图标间跳跃、攀爬和荡秋千':!state.deskReady?'启用「桌面互动」无障碍服务':state.walk?'仅在桌面读取图标位置':'请打开自动散步'
+  $('deskAccess').hidden=!state.play||state.deskReady
   $('walk').checked=state.walk
   $('seconds').textContent=state.auto?'AI 节奏':'间隔 '+state.gap+' 秒'
   $('start').textContent=state.float?'收回桌宠':'放到桌面散步'
@@ -140,6 +174,7 @@ function sync(){
   }
 }
 function receive(event,data){
+  if(event==='desks'){icons=JSON.parse(data);desktopBoxes();return}
   if(event==='friend'){
     const [who,op,x,y]=data.split(','),p=crew.find(+who)
     if(!p)return
@@ -160,9 +195,9 @@ function receive(event,data){
     return
   }
   if(event==='geometry')return geometry(data)
-  if(event==='hold'){held=data==='1';if(!held){motion.dropped();crew.drop(role)};return}
+  if(event==='hold'){held=data==='1';if(held)play.release();if(!held){motion.dropped();crew.drop(role)};return}
   if(event==='pressed'){pressing=data==='1';Phone.touch();return}
-  if(event==='tap')return tap()
+  if(event==='tap'){playWait=1950;playing=false;return tap()}
   if(event==='response')return response(data)
   if(event==='skin'){skinVersion++;sync();loadArt();return}
   if(['reply','announce','clear'].includes(event))localText=''
@@ -400,7 +435,8 @@ function nextTopic(){topic=(topic+1)%reader.scenes.length;$('ask').textContent=r
 function handle(action){
   switch(action){
     case 'close':return closePanel()
-    case 'toggle':case 'stop':case 'bottom':return Phone.command(action)
+    case 'toggle':case 'stop':case 'bottom':if(action==='bottom')play.release();return Phone.command(action)
+    case 'deskAccess':return Phone.command('access')
     case 'pause':return Phone.change('walk',+!state.walk)
     case 'hide':return Phone.mode('pet')
     case 'chat':return Phone.mode('chat')
@@ -430,12 +466,13 @@ $('composer').onsubmit=e=>{
   const input=$('input')
   if(!state.busy&&input.value.trim()){send(input.value);input.value='';input.blur()}
 }
+$('play').onchange=e=>Phone.change('play',+e.target.checked)
 $('walk').onchange=e=>Phone.change('walk',+e.target.checked)
 $('idle').onchange=e=>{mem.idle=e.target.checked;if(mem.idle&&mem.count>=4)mem.count=0;Phone.touch();commit('sync')}
 if(!floating)document.addEventListener('visibilitychange',()=>{Phone.selecting(page==='friends'&&!document.hidden);if(!document.hidden)sync()})
 if(!floating)canvas.onclick=tap
 if(floating)$('composer').hidden=true
 sync()
-if(floating)geometry(Phone.geometry())
+if(floating){geometry(Phone.geometry());Phone.command('scan')}
 setInterval(frame,50)
 setInterval(idleCheck,15000)

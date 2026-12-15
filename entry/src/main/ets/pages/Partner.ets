@@ -1,8 +1,11 @@
+import { SwingSeat } from './SwingSeat'
 import { partyInput } from '../core/Party'
 
 @Entry(LocalStorage.getShared())
 @Component
 struct Partner {
+  @LocalStorageProp('angle') angle:number=0
+  @LocalStorageProp('swing') swing:boolean=false
   @LocalStorageProp('actor') actor:number=-1
   @LocalStorageProp('atlas') atlas:number=0
   @LocalStorageProp('frame') frame:number=0
@@ -53,14 +56,27 @@ struct Partner {
   aboutToDisappear():void{clearTimeout(this.timer);clearTimeout(this.click)}
   build(){
     Stack({alignContent:Alignment.TopStart}){
-      if(this.actor<0){
+      if(this.actor < -1){
+        Column(){
+          ForEach(Array.from({length:64},(_:number,i:number)=>i), (i:number)=>{
+            Row().height(this.side*.058).width('100%').backgroundColor('#FFCC86').borderRadius(4)
+              .border({color:'#B45B4054',width:this.side*.013}).margin({top:this.side*.195,bottom:this.side*.197}).flexShrink(0)
+          })
+        }.width('100%').height('100%').clip(true)
+          .border({width:{left:this.side*.047,right:this.side*.047},color:'#DAE8AA62'})
+      }else if(this.actor<0){
         Text(this.message).fontColor('#372B50').fontSize(14).lineHeight(20).padding({left:12,right:12,top:8,bottom:8})
           .width('100%').height('100%').backgroundColor('#FFFCFF').borderRadius(16).border({width:1,color:'#DCCFEC'})
       }else{
+        if(this.swing){ SwingSeat({side:this.side}) }
+        Stack({alignContent:Alignment.TopStart}){
         Image(this.sheet()).objectFit(ImageFit.Fill).draggable(false)
           .width(this.side*8).height(this.side*16)
           .position({x:-(this.frame%8)*this.side,y:-Math.floor(this.frame/8)*this.side})
+        }.width('100%').height('100%').clip(true)
+          .scale({x:this.swing?.74:1,y:this.swing?.74:1}).translate({y:this.swing?this.side*.015:0})
       }
-    }.width('100%').height('100%').clip(true).onTouch((e:TouchEvent)=>this.touch(e))
+    }.width('100%').height('100%').clip(true)
+      .rotate({angle:this.angle,centerX:'50%',centerY:this.swing?'0%':'50%'}).onTouch((e:TouchEvent)=>this.touch(e))
   }
 }

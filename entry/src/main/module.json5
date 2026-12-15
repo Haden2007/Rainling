@@ -9,6 +9,12 @@
       {"name": "ohos.permission.SYSTEM_FLOAT_WINDOW"}
     ],
     "extensionAbilities": [{
+      "name": "RainlingDesktop",
+      "srcEntry": "./ets/RainlingDesktop.ets",
+      "label": "$string:desk_name", "description": "$string:desk_desc",
+      "type": "accessibility",
+      "metadata": [{ "name": "ohos.accessibleability", "resource": "$profile:desktop_config" }]
+    },{
       "name": "RainlingNavigation",
       "srcEntry": "./ets/RainlingNavigation.ets",
       "label": "$string:nav_name", "description": "$string:nav_desc",

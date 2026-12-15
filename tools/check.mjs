@@ -22,7 +22,7 @@ const context = vm.createContext({
   }},
   Date:class extends Date {static now(){return t}}
 })
-vm.runInContext(['Motion.ts','Readers.ts','Protocol.ts','Arithmetic.ts','Device.ets','Friends.ts','Choices.ets','Chat.ets'].map(js).join('\n'), context)
+vm.runInContext(['Motion.ts','Playground.ts','Readers.ts','Protocol.ts','Arithmetic.ts','Device.ets','Friends.ts','Choices.ets','Chat.ets'].map(js).join('\n'), context)
 context.bindDevice({async startAbility(want) {
   launches.push(want)
   if(failLaunch)throw {code:16000001}
@@ -199,7 +199,7 @@ const win={
   setWindowFocusable:async()=>{},setUIContent:async()=>{},showWindow:async()=>{},
   setWindowBackgroundColor(){},setWindowShadowRadius(){},on(_,cb){onOutside=cb}
 }
-const ui=vm.createContext({saveChoice:(k,v)=>state.set(k,v),Party:class{close(){}},
+const ui=vm.createContext({stopDesk:()=>{},saveChoice:(k,v)=>state.set(k,v),Party:class{close(){}},
   clearTimeout,setTimeout,
   AppStorage:context.AppStorage,
   display:{getDefaultDisplaySync:()=>screen,on(_,cb){onDisplay=cb}},

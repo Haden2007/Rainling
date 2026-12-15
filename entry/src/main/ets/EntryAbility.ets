@@ -1,5 +1,6 @@
 import { UIAbility } from '@kit.AbilityKit'
 import { window } from '@kit.ArkUI'
+import { initDesk } from './core/Desk'
 import { initBridge } from './core/Luna'
 import { restoreService } from './core/Vault'
 import { startIdle, stopIdle } from './core/Chat'
@@ -10,6 +11,7 @@ import { dismiss } from './core/Roam'
 export default class EntryAbility extends UIAbility {
   onWindowStageCreate(stage: window.WindowStage): void {
     bindDevice(this.context)
+    initDesk(this.context.cacheDir)
     loadSkin(this.context)
     restoreService(this.context, initBridge(this.context.cacheDir))
     startIdle()

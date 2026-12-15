@@ -19,6 +19,7 @@ if (-not (Test-Path -LiteralPath $hap)) { & "$PSScriptRoot\build.ps1" }
 if (-not ((& $hdc -t $Serial shell bm dump -n com.rainling.skypet) -match 'com.rainling.skypet')) {
   & $hdc -t $Serial install -r $hap
 }
+& "$PSScriptRoot\tools\Start-Desktop.ps1" -Serial $Serial
 & "$PSScriptRoot\tools\Start-Luna.ps1" -Serial $Serial
 Start-Sleep -Seconds 4
 & $hdc -t $Serial shell aa start -b com.rainling.skypet -a EntryAbility

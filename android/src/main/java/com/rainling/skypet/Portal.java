@@ -82,11 +82,21 @@ final class Portal {
     @JavascriptInterface public String geometry(){return pet!=null?pet.metrics():"";}
     @JavascriptInterface public void mode(String mode){if(pet!=null)main.post(()->{if(!dead)pet.show(mode);});}
     @JavascriptInterface public void move(double value){if(pet!=null)main.post(()->pet.walk(value));}
+    @JavascriptInterface public void playAt(double left,double top){
+        if(pet==null||!Double.isFinite(left)||!Double.isFinite(top))return;
+        main.post(()->{
+            if(dead||pet!=Companion.live||pet.down||!"pet".equals(pet.mode))return;
+            pet.x=pet.limit((int)Math.round(left*pet.density),pet.width-pet.side);
+            pet.y=pet.limit((int)Math.round(top*pet.density),pet.height-pet.side);
+            pet.layout();
+        });
+    }
     @JavascriptInterface public String state(){
         try{
             JSONObject o=new JSONObject();
             JSONArray tastes=new JSONArray();
             for(int i=0;i<10;i++)tastes.put(prefs.getString("taste"+i,""));
+            o.put("play",prefs.getBoolean("play",false)).put("deskReady",Desktop.connected!=null).put("density",context.getResources().getDisplayMetrics().density);
             o.put("selecting",choosing).put("continuous",prefs.getBoolean("continuous",false));
             o.put("tastes",tastes).put("social",prefs.getBoolean("social",true))
              .put("share",prefs.getBoolean("share",true)).put("mask",prefs.getInt("mask",0));
@@ -112,7 +122,7 @@ final class Portal {
             case "uniform": if(value<0||value>2)return;edit.putInt(key,value);break;
             case "size":edit.putInt(key,Math.max(60,Math.min(200,value)));break;
             case "gap":edit.putInt(key,Math.max(5,Math.min(300,value)));break;
-            case "walk":case "auto":edit.putBoolean(key,value!=0);break;
+            case "play":case "walk":case "auto":edit.putBoolean(key,value!=0);break;
             default:return;
         }
         edit.apply();active=System.currentTimeMillis();
@@ -140,6 +150,7 @@ final class Portal {
     @JavascriptInterface public void command(String cmd){
         main.post(()->{
             if(dead)return;
+            if("scan".equals(cmd)&&Desktop.connected!=null)Desktop.connected.resend();
             if("stop".equals(cmd))context.stopService(new Intent(context,Companion.class));
             if("bottom".equals(cmd)&&pet!=null){pet.pinned=false;pet.show("pet");pet.refresh();}
             if("main".equals(cmd))context.startActivity(new Intent(context,Main.class).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));

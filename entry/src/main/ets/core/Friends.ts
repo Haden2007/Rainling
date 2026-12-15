@@ -1,5 +1,6 @@
 import { readers, encounter } from './Readers'
 import { Message, DEEP } from './Protocol'
+import { Playground } from './Playground'
 import { Motion } from './Motion'
 
 // Stable desktop IDs shared by the two clients. Entries are ordered by the lower ID first.
@@ -98,10 +99,13 @@ export class Friend {
   down: boolean = false
   frame: number = 0
   motion: Motion = new Motion()
-  constructor(id: number) { this.id=id }
+  play: Playground
+  constructor(id: number) { this.id=id; this.play=new Playground(4800+1350*id) }
 }
 
 export class Gathering {
+  desks:number[][]=[]
+  playing:boolean=false
   members: Friend[] = []
   lead: number = -1
   talking: boolean = false
@@ -180,6 +184,7 @@ export class Gathering {
       p.anchorY=p.y
       if(this.involved(id))this.stop()
     }else if(kind==='hold'||kind==='drag'){
+      p.play.release()
       p.held=true
       p.x=this.clamp(p.anchorX+dx,this.width)
       p.y=this.clamp(p.anchorY+dy,this.floor)
@@ -225,7 +230,7 @@ export class Gathering {
   }
   // Keep a free footprint at the same height even when an idle pet is against an edge.
   private separate(lead:number):void{
-    const taken=this.members.filter((p:Friend)=>p.id===lead||p.down||this.involved(p.id))
+    const taken=this.members.filter((p:Friend)=>p.id===lead||p.down||p.play.phase!==""||this.involved(p.id))
     for(const p of this.members){
       if(taken.includes(p))continue
       const close=taken.filter((v:Friend)=>Math.abs(v.y-p.y)<this.side*.74)
@@ -287,7 +292,7 @@ export class Gathering {
       let one: Friend|undefined=undefined
       let two: Friend|undefined=undefined
       for(const a of this.members)for(const b of this.members){
-        if(a.id>=b.id||a.down||b.down)continue
+        if(a.id>=b.id||a.down||b.down||a.play.phase||b.play.phase||(this.playing&&(a.id===lead||b.id===lead)))continue
         const key=a.id*10+b.id
         const dx=Math.abs(a.x-b.x),dy=Math.abs(a.y-b.y)
         const deliberate=this.dropped===a.id||this.dropped===b.id
@@ -325,6 +330,13 @@ export class Gathering {
       const m=p.motion
       if(!m.walking && Math.random()<.0018)m.direction=Math.random()<.5?-1:1
       m.x=p.x/Math.max(1,width)
+      if(!p.held && p.play.tick(dt,this.desks,width,floor,side,p.x,p.y,walking,
+          p.down||this.involved(p.id)||blocked,gap)){
+        p.x=p.play.x; p.y=p.play.y; p.frame=p.play.frame
+        m.x=p.x/Math.max(1,width)
+        if(!p.play.phase)m.dropped()
+        continue
+      }
       m.tick(dt,width,side,walking&&!p.down&&!this.involved(p.id),false,gap)
       p.x=m.x*width
       p.frame=m.guestFrame(p.held)
