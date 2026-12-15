@@ -25,7 +25,8 @@ export function updatePlay(play:Playground,dt:number,m:Motion,blocked:boolean,wa
 export function dropLead():void{party?.drop()}
 export function updateGroup(dt:number,m:Motion,blocked:boolean,walk:boolean,gap:number,playing:boolean=false):boolean{
   if(!party)return false
-  if(!panel && !changing)boxes=walk?desktopIcons(scale,screenW/scale,screenH/scale):[]
+  if(!walk||panel||changing){boxes=[];stopDesk()}
+  else boxes=desktopIcons(scale,screenW/scale,screenH/scale)
   party.setDesk(boxes,playing,mainPlay?.ladder||[])
   return party.tick(dt,m,blocked||panel||changing,walk,gap,scale,track(),ground()/scale,sizeVP,x/scale,y/scale)
 }

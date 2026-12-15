@@ -1,4 +1,6 @@
 import { online } from '../core/Luna'
+import { deviceInfo } from '@kit.BasicServicesKit'
+import { stopDesk } from '../core/Desk'
 import { Portrait } from './Portrait'
 import { PadCalc } from './PadCalc'
 import { LengthMetrics } from '@kit.ArkUI'
@@ -31,7 +33,7 @@ struct Index {
   private showCalc(): void {
     if (this.calcHost === 'main') this.scroller.scrollEdge(Edge.Top)
   }
-  aboutToDisappear(): void { clearInterval(this.timer) }
+  aboutToDisappear(): void { clearInterval(this.timer); clearTimeout(this.deskTimeout) }
   private devices(): void {
     this.panel = '设备操作'
     this.connected = online()
@@ -39,7 +41,56 @@ struct Index {
     this.timer = setInterval(() => { this.connected = online() }, 5000)
     this.scroller.scrollEdge(Edge.Top)
   }
-  @StorageLink('desktopReady') desktopReady: boolean = false
+  @StorageLink('desktopReady') @Watch('desktopReturn') desktopReady: boolean = false
+  @StorageLink('deskHelper') deskHelper: boolean = false
+  @State askingDesk: boolean = false
+  private waitingForDesk: boolean = false
+  private deskTimeout: number = -1
+  private desktopReturn(): void {
+    if (!this.waitingForDesk || !this.front) return
+    if (this.desktopReady) { this.finishDesk(true); return }
+    clearTimeout(this.deskTimeout)
+    this.deskTimeout = setTimeout(() => {
+      if (this.waitingForDesk && this.front) this.finishDesk(this.desktopReady)
+    }, 900)
+  }
+  private finishDesk(on:boolean,helper:boolean=false):void {
+    this.waitingForDesk = false
+    if (!on) stopDesk()
+    saveChoice('deskHelper',on && helper)
+    saveChoice('play',on)
+    this.askingDesk = false
+  }
+  private async desktopSettings():Promise<void> {
+    this.waitingForDesk = true
+    try {
+      await this.contextOfPage().startAbility({ bundleName:'com.huawei.hmos.settings',
+        abilityName:'com.huawei.hmos.settings.MainAbility',uri:'accessibility_feature' })
+    } catch (_) {
+      this.finishDesk(false)
+      try {
+        this.getUIContext().getPromptAction().showToast({message:'请在系统设置的辅助功能中开启「云海桌宠 · 桌面互动」'})
+      } catch (_) {}
+    }
+  }
+  private toggleDesk(on:boolean):void {
+    if (!on || this.desktopReady) { this.finishDesk(on); return }
+    if (this.askingDesk) return
+    this.askingDesk = true
+    const emulator = deviceInfo.productModel.toLowerCase().includes('emulator')
+    const choices:AlertDialogButtonOptions[] = [
+      {value:'取消',action:()=>this.finishDesk(false)},
+      {value:'去设置',action:()=>{this.desktopSettings()}}
+    ]
+    if (emulator) choices.push({value:'使用模拟器助手',action:()=>this.finishDesk(true,true)})
+    this.getUIContext().showAlertDialog({
+      title:'开启桌面互动？',
+      message:'桌宠需要识别桌面图标和文件夹的位置，才能攀爬、跳跃和荡秋千。位置仅在本机处理。请在辅助功能中只开启「云海桌宠 · 桌面互动」。普通散步和聊天无需开启。'+
+        (emulator?' 若系统未列出该服务，可改用本机模拟器助手。':''),
+      buttons:choices,
+      cancel:()=>this.finishDesk(false)
+    })
+  }
   @StorageLink('play') play: boolean = false
   @StorageLink('uniform') uniform: number = 0
   @StorageLink('reader') @Watch('newTopics') reader: number = -1
@@ -52,7 +103,7 @@ struct Index {
   @StorageLink('whale') whale: boolean = false
   @StorageLink('savedDeep') savedDeep: boolean = false
   @StorageLink('petPercent') petPercent: number = 100
-  @StorageLink('front') front: boolean = true
+  @StorageLink('front') @Watch('desktopReturn') front: boolean = true
   @StorageLink('walkGap') gap: number = 45
   @StorageLink('aiWalk') aiWalk: boolean = false
   @StorageLink('aiGap') aiGap: number = 0
@@ -358,11 +409,11 @@ struct Index {
       Row() {
         Column({ space: 3 }) {
           Text('桌面互动').fontSize(15).fontColor(INK)
-          Text(!this.play ? '沿图标攀爬、跳跃和荡秋千' : !this.walk ? '请打开自动散步' : this.desktopReady?'仅在桌面读取图标位置':'需开启桌面互动无障碍服务或连接模拟器助手')
+          Text(!this.play || (!this.desktopReady && !this.deskHelper) ? '识别图标位置，攀爬、跳跃和荡秋千' : !this.walk ? '请打开自动散步' : this.desktopReady?'仅在桌面读取图标位置':'通过本机模拟器助手读取图标位置')
             .fontSize(12).fontColor(MUTED)
         }.layoutWeight(1).alignItems(HorizontalAlign.Start)
-        Toggle({ type: ToggleType.Switch, isOn: this.play }).selectedColor(this.whale ? BLUE : PURPLE)
-          .onChange((on:boolean) => saveChoice('play',on))
+        Toggle({ type: ToggleType.Switch, isOn: this.askingDesk || (this.play && (this.desktopReady || this.deskHelper)) }).selectedColor(this.whale ? BLUE : PURPLE)
+          .onChange((on:boolean) => this.toggleDesk(on))
       }.width('100%')
       if (this.provider !== LOCAL) {
         Row() {

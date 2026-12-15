@@ -38,7 +38,8 @@ public final class Desktop extends AccessibilityService {
     private void scan(){
         if(connected!=this)return;
         Companion pet=Companion.live;
-        boolean enabled=pet!=null&&getSharedPreferences("pet",0).getBoolean("play",false);
+        android.content.SharedPreferences prefs=getSharedPreferences("pet",0);
+        boolean enabled=pet!=null&&prefs.getBoolean("play",false)&&prefs.getBoolean("walk",true);
         try{
             if(!enabled||!getSystemService(PowerManager.class).isInteractive()||
                getSystemService(KeyguardManager.class).isKeyguardLocked()){publish(pet,"[]");return;}
@@ -83,7 +84,7 @@ public final class Desktop extends AccessibilityService {
             }
             publish(pet,result.toString());
         }catch(RuntimeException ignored){publish(pet,"[]");}
-        finally{main.postDelayed(sample,enabled?630:1300);}
+        finally{if(enabled)main.postDelayed(sample,630);}
     }
     void resend(){sent="";main.removeCallbacks(sample);main.post(sample);}
 }

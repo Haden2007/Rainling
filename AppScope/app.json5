@@ -2,8 +2,8 @@
   "app": {
     "bundleName": "com.rainling.skypet",
     "vendor": "Rainling",
-    "versionCode": 20300,
-    "versionName": "2.3.0",
+    "versionCode": 20301,
+    "versionName": "2.3.1",
     "icon": "$media:frost",
     "label": "$string:app_name"
   }

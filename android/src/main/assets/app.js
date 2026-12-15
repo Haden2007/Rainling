@@ -163,9 +163,8 @@ function sync(){
   $('idle').checked=!!mem.idle
   $('automatic').hidden=state.provider===LOCAL
   $('calls').textContent='本次已用 '+(mem.count||0)+' / 4 次'
-  $('play').checked=state.play
-  $('playInfo').textContent=!state.play?'在图标间跳跃、攀爬和荡秋千':!state.deskReady?'启用「桌面互动」无障碍服务':state.walk?'仅在桌面读取图标位置':'请打开自动散步'
-  $('deskAccess').hidden=!state.play||state.deskReady
+  $('play').checked=state.play&&state.deskReady
+  $('playInfo').textContent=!$('play').checked?'识别图标位置，攀爬、跳跃和荡秋千':state.walk?'仅在桌面读取图标位置':'请打开自动散步'
   $('walk').checked=state.walk
   $('seconds').textContent=state.auto?'AI 节奏':'间隔 '+state.gap+' 秒'
   $('start').textContent=state.float?'收回桌宠':'放到桌面散步'
@@ -437,7 +436,6 @@ function handle(action){
   switch(action){
     case 'close':return closePanel()
     case 'toggle':case 'stop':case 'bottom':if(action==='bottom')play.release();return Phone.command(action)
-    case 'deskAccess':return Phone.command('access')
     case 'pause':return Phone.change('walk',+!state.walk)
     case 'hide':return Phone.mode('pet')
     case 'chat':return Phone.mode('chat')
@@ -467,13 +465,18 @@ $('composer').onsubmit=e=>{
   const input=$('input')
   if(!state.busy&&input.value.trim()){send(input.value);input.value='';input.blur()}
 }
-$('play').onchange=e=>Phone.change('play',+e.target.checked)
+$('play').onchange=e=>{
+  if(e.target.checked&&!state.deskReady){
+    e.target.checked=false
+    Phone.command('desktopAccess')
+  }else Phone.change('play',+e.target.checked)
+}
 $('walk').onchange=e=>Phone.change('walk',+e.target.checked)
 $('idle').onchange=e=>{mem.idle=e.target.checked;if(mem.idle&&mem.count>=4)mem.count=0;Phone.touch();commit('sync')}
 if(!floating)document.addEventListener('visibilitychange',()=>{Phone.selecting(page==='friends'&&!document.hidden);if(!document.hidden)sync()})
 if(!floating)canvas.onclick=tap
 if(floating)$('composer').hidden=true
 sync()
-if(floating){geometry(Phone.geometry());Phone.command('scan')}
+if(floating){geometry(Phone.geometry());if(state.play&&state.walk&&state.deskReady)Phone.command('scan')}
 setInterval(frame,50)
 setInterval(idleCheck,15000)

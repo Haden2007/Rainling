@@ -122,11 +122,18 @@ final class Portal {
             case "uniform": if(value<0||value>2)return;edit.putInt(key,value);break;
             case "size":edit.putInt(key,Math.max(60,Math.min(200,value)));break;
             case "gap":edit.putInt(key,Math.max(5,Math.min(300,value)));break;
-            case "play":case "walk":case "auto":edit.putBoolean(key,value!=0);break;
+            case "play":
+                if(activity==null||value!=0&&Desktop.connected==null)return;
+                edit.putBoolean(key,value!=0);break;
+            case "walk":case "auto":edit.putBoolean(key,value!=0);break;
             default:return;
         }
         edit.apply();active=System.currentTimeMillis();
-        main.post(()->{if("size".equals(key)&&Companion.live!=null)Companion.live.refresh();all("sync","");});
+        main.post(()->{
+            if("size".equals(key)&&Companion.live!=null)Companion.live.refresh();
+            if(("play".equals(key)||"walk".equals(key))&&Desktop.connected!=null)Desktop.connected.resend();
+            all("sync","");
+        });
     }
     @JavascriptInterface public String configure(String service,String model,String token){
         if(activity==null)return "请在首页配置";
@@ -156,6 +163,7 @@ final class Portal {
             if("main".equals(cmd))context.startActivity(new Intent(context,Main.class).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
             if(activity==null)return;
             if("toggle".equals(cmd))activity.toggle();
+            if("desktopAccess".equals(cmd))activity.requestDesktop();
             if("access".equals(cmd))activity.startActivity(new Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS));
             int role=prefs.getInt("role",0);
             if("pick".equals(cmd))activity.pick(role);

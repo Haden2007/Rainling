@@ -12,10 +12,40 @@ import java.io.*;
 
 public class Main extends Activity {
     Portal ui;
-    boolean pending;
+    boolean pending,awaitingDesktop;
+    private int desktopAttempt;
+    void requestDesktop(){
+        if(isFinishing()||isDestroyed())return;
+        if(Desktop.connected!=null){ui.change("play",1);return;}
+        new AlertDialog.Builder(this)
+            .setTitle("开启桌面互动？")
+            .setMessage("桌宠需要识别桌面图标和文件夹的位置，才能攀爬、跳跃和荡秋千。位置仅在本机处理。\n\n请在无障碍设置中只开启「云海桌宠 · 桌面互动」。普通散步和聊天无需开启。")
+            .setNegativeButton("取消",null)
+            .setPositiveButton("去设置",(dialog,which)->{
+                try{
+                    awaitingDesktop=true;
+                    startActivity(new Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS));
+                }catch(ActivityNotFoundException e){
+                    awaitingDesktop=false;
+                    Toast.makeText(this,"请手动打开系统无障碍设置",Toast.LENGTH_SHORT).show();
+                }
+            }).show();
+    }
+    // The service may bind shortly after the activity comes back from Settings.
+    private void finishDesktop(int attempt,int retries){
+        if(attempt!=desktopAttempt||isFinishing()||isDestroyed())return;
+        if(Desktop.connected!=null){ui.change("play",1);return;}
+        if(retries>0)Portal.main.postDelayed(()->finishDesktop(attempt,retries-1),150);
+        else Toast.makeText(this,"未开启桌面互动，仍可正常散步和聊天",Toast.LENGTH_SHORT).show();
+    }
+    protected void onSaveInstanceState(Bundle out){
+        out.putBoolean("awaitingDesktop",awaitingDesktop);
+        super.onSaveInstanceState(out);
+    }
     int skinSlot;
     protected void onCreate(Bundle state) {
         super.onCreate(state);
+        awaitingDesktop=state!=null&&state.getBoolean("awaitingDesktop");
         FrameLayout frame = new FrameLayout(this);
         setContentView(frame);
         frame.setOnApplyWindowInsetsListener((v,insets)->{
@@ -44,10 +74,11 @@ public class Main extends Activity {
     }
     protected void onResume(){
         super.onResume();
+        if(awaitingDesktop){awaitingDesktop=false;finishDesktop(++desktopAttempt,10);}
         if(pending){pending=false;if(Settings.canDrawOverlays(this))toggle();}
         if(ui!=null){ui.visible=true;ui.event("sync","");}
     }
-    protected void onPause(){if(ui!=null){ui.visible=false;ui.selecting(false);}super.onPause();}
+    protected void onPause(){desktopAttempt++;if(ui!=null){ui.visible=false;ui.selecting(false);}super.onPause();}
     public void onBackPressed(){back();}
     private void back(){ui.web.evaluateJavascript("window.goBack && goBack()",r->{if(!"true".equals(r))moveTaskToBack(true);});}
     protected void onDestroy(){if(ui!=null)ui.dispose();super.onDestroy();}

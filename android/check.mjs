@@ -3,6 +3,18 @@ import assert from 'node:assert/strict'
 import vm from 'node:vm'
 const source=f=>readFileSync(new URL(f,import.meta.url),'utf8')
 new vm.Script(source('src/main/assets/app.js'))
+{
+  const toggle={},requests=[],state={deskReady:false}
+  const Phone={command:cmd=>requests.push(cmd),change:(k,v)=>requests.push(k+v)}
+  const eventCode=source('src/main/assets/app.js').split("$('play').onchange=")[1].split("$('walk').onchange=")[0]
+  const onChange=vm.runInNewContext(eventCode,{$:()=>toggle,Phone,state})
+  assert.equal(requests.length,0)
+  toggle.checked=true;onChange({target:toggle});assert.equal(toggle.checked,false)
+  state.deskReady=true;toggle.checked=true;onChange({target:toggle})
+  toggle.checked=false;onChange({target:toggle})
+  assert.deepEqual(requests,['desktopAccess','play1','play0'])
+  console.log('PASS  desktop prompt only on explicit activation without access')
+}
 const ctx=vm.createContext({})
 vm.runInContext(source('shared/logic.js'),ctx)
 const icons=readFileSync(new URL('shared/faces21.png',import.meta.url))

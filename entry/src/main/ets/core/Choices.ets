@@ -7,6 +7,7 @@ export function actorId():number{
 }
 export function loadChoices(store:preferences.Preferences):void{
   settings=store
+  AppStorage.setOrCreate('deskHelper',store.getSync('deskHelper',false) as boolean)
   AppStorage.setOrCreate('play',store.getSync('play',false) as boolean)
   AppStorage.setOrCreate('chatWidth',store.getSync('chatWidth',344) as number)
   AppStorage.setOrCreate('chatHeight',store.getSync('chatHeight',274) as number)

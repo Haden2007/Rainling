@@ -23,6 +23,9 @@ let enabled:boolean=false
 export function initDesk(cache:string):void { dir=cache+'/desk.' }
 export function stopDesk():void {
   desks=[]
+  local=[]
+  fresh=0
+  last=0
   if(!enabled)return
   enabled=false
   ping=0
@@ -31,13 +34,18 @@ export function stopDesk():void {
 
 export function desktopIcons(scale:number,w:number,h:number):number[][] {
   const now=Date.now()
-  if(!dir||!AppStorage.get<boolean>('play')||AppStorage.get<boolean>('front')){
+  if(!dir||!nativeActive()){
     stopDesk()
     return []
   }
-  if(now-fresh<1850){
+  if(AppStorage.get<boolean>('desktopReady')){
+    const result=now-fresh<1850?platforms(local,scale,w,h):[]
     if(enabled)stopDesk()
-    return platforms(local,scale,w,h)
+    return result
+  }
+  if(!AppStorage.get<boolean>('deskHelper')){
+    if(enabled)stopDesk()
+    return []
   }
   if(now-last<240)return desks
   last=now
