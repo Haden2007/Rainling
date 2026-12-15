@@ -19,7 +19,7 @@ public class Main extends Activity {
         if(Desktop.connected!=null){ui.change("play",1);return;}
         new AlertDialog.Builder(this)
             .setTitle("开启桌面互动？")
-            .setMessage("桌宠需要识别桌面图标和文件夹的位置，才能攀爬、跳跃和荡秋千。位置仅在本机处理。\n\n请在无障碍设置中只开启「云海桌宠 · 桌面互动」。普通散步和聊天无需开启。")
+            .setMessage("桌宠需要识别桌面图标和文件夹的位置，才能攀爬、跳跃和荡秋千。位置仅在本机处理。\n\n请在无障碍设置中只开启「Rainling · 桌面互动」。普通散步和聊天无需开启。")
             .setNegativeButton("取消",null)
             .setPositiveButton("去设置",(dialog,which)->{
                 try{

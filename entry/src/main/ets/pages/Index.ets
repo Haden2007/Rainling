@@ -69,7 +69,7 @@ struct Index {
     } catch (_) {
       this.finishDesk(false)
       try {
-        this.getUIContext().getPromptAction().showToast({message:'请在系统设置的辅助功能中开启「云海桌宠 · 桌面互动」'})
+        this.getUIContext().getPromptAction().showToast({message:'请在系统设置的辅助功能中开启「Rainling · 桌面互动」'})
       } catch (_) {}
     }
   }
@@ -85,7 +85,7 @@ struct Index {
     if (emulator) choices.push({value:'使用模拟器助手',action:()=>this.finishDesk(true,true)})
     this.getUIContext().showAlertDialog({
       title:'开启桌面互动？',
-      message:'桌宠需要识别桌面图标和文件夹的位置，才能攀爬、跳跃和荡秋千。位置仅在本机处理。请在辅助功能中只开启「云海桌宠 · 桌面互动」。普通散步和聊天无需开启。'+
+      message:'桌宠需要识别桌面图标和文件夹的位置，才能攀爬、跳跃和荡秋千。位置仅在本机处理。请在辅助功能中只开启「Rainling · 桌面互动」。普通散步和聊天无需开启。'+
         (emulator?' 若系统未列出该服务，可改用本机模拟器助手。':''),
       buttons:choices,
       cancel:()=>this.finishDesk(false)
@@ -325,7 +325,7 @@ struct Index {
     Column({ space: 10 }) {
       Row() {
         Column({ space: 3 }) {
-          Text('云海桌宠').fontSize(25).fontWeight(FontWeight.Bold).fontColor(INK)
+          Text($r('app.string.app_name')).fontSize(25).fontWeight(FontWeight.Bold).fontColor(INK)
           Text(this.provider === LOCAL ? '离线陪伴' : (this.provider === DEEP && this.model === defaultModel(DEEP) ?
             'DeepSeek V4.1 Flash' : this.provider + '  ·  ' + this.model))
             .fontColor(MUTED).fontSize(12).maxLines(1).textOverflow({ overflow: TextOverflow.Ellipsis })
@@ -460,7 +460,7 @@ struct Index {
     Text('跨应用导航').fontWeight(FontWeight.Bold).fontSize(17).fontColor(INK)
     Text('电脑助手  ·  ' + (this.connected ? '在线' : '未连接') + '     无障碍翻页  ·  ' + (this.gestureReady ? '已连接' : '未连接'))
       .fontColor(PURPLE).fontSize(14)
-    Text('返回和回桌面需要电脑助手。翻页可用电脑助手或系统已启用的「云海桌宠 · 翻页」服务。系统可能限制应用跳转。')
+    Text('返回和回桌面需要电脑助手。翻页可用电脑助手或系统已启用的「Rainling · 翻页」服务。系统可能限制应用跳转。')
       .fontSize(14).fontColor(MUTED).lineHeight(22)
     this.commands(['回到桌面','返回上一页','向上翻页','向下翻页'])
   }

@@ -37,7 +37,7 @@ public class Companion extends Service {
         PendingIntent stop=PendingIntent.getService(this,1,new Intent(this,Companion.class).setAction("stop"),PendingIntent.FLAG_IMMUTABLE);
         startForeground(18,new Notification.Builder(this,"pet").setSmallIcon(R.drawable.frost_status)
             .setLargeIcon(android.graphics.drawable.Icon.createWithResource(this,R.drawable.frost))
-            .setContentTitle("云海桌宠").setContentText("双击聊天 · 长按拖动").setOngoing(true)
+            .setContentTitle("Rainling").setContentText("双击聊天 · 长按拖动").setOngoing(true)
             .setContentIntent(open).addAction(new Notification.Action.Builder(null,"收回",stop).build()).build());
         live=this;
         wm=getSystemService(WindowManager.class);
