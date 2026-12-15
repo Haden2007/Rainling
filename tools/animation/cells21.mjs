@@ -4,6 +4,8 @@ import {fileURLToPath} from 'node:url'
 import assert from 'node:assert/strict'
 process.chdir(fileURLToPath(new URL('.',import.meta.url)))
 export const characters=['boy','silver','kleinFix','audrey','leonard','medici','amon','frost','tide','academy','scarf','moon']
+import {pearlMaterial} from './pearl.mjs'
+export const duoBuild=process.argv.includes('--duo')
 export const cells=[]
 const s=418
 for(const [id,name] of characters.entries()){
@@ -16,6 +18,7 @@ for(const [id,name] of characters.entries()){
  cells[id]=Array.from({length:9},(_,i)=>{
    const c=createCanvas(s,s),g=c.getContext('2d')
    g.drawImage(img,i%3*d,Math.floor(i/3)*d,d,d,0,0,s,s)
+   if(duoBuild&&id===7)pearlMaterial(g,i)
    const data=g.getImageData(0,0,s,s).data
    // Ignore fragments at row boundaries if separated from the character by a transparent band.
    const ink=new Uint16Array(s)

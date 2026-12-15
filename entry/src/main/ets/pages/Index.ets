@@ -1,3 +1,8 @@
+import { todayCalls } from '../core/Meter'
+import { CarePanel } from './CarePanel'
+import { sayLocal, stopVoice } from '../core/ReadAloud'
+import { JournalPage } from './JournalPage'
+import { petMood } from '../core/PetJournal'
 import { roundOptions } from '../core/ChatWindow'
 import { mobileMask, mobileRoles } from '../core/MobileCast'
 import { tr } from '../core/Language'
@@ -15,16 +20,17 @@ import { beginVision, endVision } from '../core/LocalDesk'
 import { switchReader } from '../core/Skin'
 import { ParkView } from './ParkView'
 import { costume, names } from '../core/Friends'
-import { learn, tasteOf, saveChoice } from '../core/Choices'
+import { learn, tasteOf, saveChoice, journalOf } from '../core/Choices'
 import { forgetShared } from '../core/Chat'
 import { readers } from '../core/Readers'
 import { englishTopic } from '../core/Language'
 import { greet, updateLanguage } from '../core/Chat'
 import { Stage, Composer } from './Stage'
-import { applyService, forgetService, selectedModel } from '../core/Vault'
+import { routes } from '../core/Chat'
+import { applyService, forgetService, selectedModel, switchRouting } from '../core/Vault'
 import { WATER, WATER_MODEL } from '../core/Water'
 import { roam, sizeFor, resizePet } from '../core/Roam'
-import { wearUniform, saveSize, setPace, importSkin, resetSkin, switchPet } from '../core/Skin'
+import { wearUniform, saveSize, setPace, importSkin, wearDefault, switchPet } from '../core/Skin'
 import { clearChat, GREETING, send, transcript } from '../core/Chat'
 import { defaultModel, DEEP, GPT, LOCAL, LUNA, Message } from '../core/Protocol'
 
@@ -67,7 +73,7 @@ struct Index {
     this.refreshDesk()
     this.deskTimer=setInterval(()=>{if(this.front&&this.deskHelper)this.deskOnline=helperOnline()},3000)
   }
-  aboutToDisappear(): void { clearTimeout(this.launchTimer); clearInterval(this.timer); clearTimeout(this.deskTimeout);clearInterval(this.deskTimer) }
+  aboutToDisappear(): void { stopVoice();clearTimeout(this.launchTimer); clearInterval(this.timer); clearTimeout(this.deskTimeout);clearInterval(this.deskTimer) }
   private refreshDesk():void {
     this.deskOnline=helperOnline()
     try{
@@ -168,6 +174,7 @@ struct Index {
   private waitingForDesk: boolean = false
   private deskTimeout: number = -1
   private desktopReturn(): void {
+    if(!this.front){stopVoice();this.voiceStatus=''}
     if (!this.front) {clearTimeout(this.deskTimeout);return}
     this.refreshDesk()
     if (!this.waitingForDesk) {this.openPets();return}
@@ -240,6 +247,13 @@ struct Index {
   @StorageLink('savedWater') savedWater:boolean=false
   @StorageLink('savedDeep') savedDeep: boolean = false
   @StorageLink('petPercent') petPercent: number = 100
+  @StorageLink('meterRevision') @Watch('budgetNotice') billRevision:number=0
+  private budgetNotice():void{
+    const cap=AppStorage.get<number>('callLimit')||0
+    if(cap>0&&todayCalls()===cap){
+      try{this.getUIContext().getPromptAction().showToast({message:this.english?'Daily API limit reached. Automatic chats paused.':'已达今日 API 调用预算，自动发言已暂停。'})}catch(_){}
+    }
+  }
   @StorageLink('front') @Watch('desktopReturn') front: boolean = true
   @StorageLink('stillSeconds') gap: string = '60'
   @StorageLink('aiWalk') aiWalk: boolean = false
@@ -251,10 +265,13 @@ struct Index {
   @StorageLink('floatHint') floatHint: string = ''
   @StorageLink('provider') provider: string = LOCAL
   @StorageLink('model') model: string = ''
+  @StorageLink('hasSkin') hasSkin:boolean=false
+  @State voiceStatus:string=''
   @StorageLink('speech') speech: string = GREETING
   @StorageLink('pulse') @Watch('refresh') pulse: number = 0
   @StorageLink('activeAI') activeAI: boolean = true
   @StorageLink('autoCount') autoCount: number = 0
+  @StorageLink('journalRevision') journalRevision:number=0
   @State messages: Message[] = []
   @State @Watch('panelChanged') panel: string = ''
   private panelChanged():void{AppStorage.setOrCreate('selecting',this.panel==='角色')}
@@ -274,6 +291,8 @@ struct Index {
   }
 
   private close(): void {
+    stopVoice()
+    this.voiceStatus=''
     clearInterval(this.timer)
     if (this.panel === '桌宠大小') {this.parkDemo=false;saveSize(this.petPercent)}
     if (this.panel === '散步节奏') setPace(this.selection || this.gap, this.aiWalk)
@@ -343,7 +362,7 @@ struct Index {
         Text(tr('共享最近 10 条聊天',this.english)).fontColor(INK).layoutWeight(1)
         Toggle({type:ToggleType.Switch,isOn:this.share}).selectedColor(PURPLE).onChange((on:boolean)=>{forgetShared();saveChoice('share',on)})
       }.width('100%')
-      Text(tr((this.provider===LOCAL?'离线时不会生成相遇对话。':(this.meetFailed?'上次相遇请求失败，请检查模型设置。':''))+'每次相遇请求 2 次，舞麟和古月 4 次。持续交流默认开启，不限次数，自动相遇至少间隔 90 秒，会消耗 API 额度。关闭持续交流后最多自动相遇 4 次。手动拖近另计。共享包括你与角色的聊天，关闭即清空。',this.english))
+      Text(tr((!this.bothOnline?'离线时不会生成相遇对话。':(this.meetFailed?'上次相遇请求失败，请检查模型设置。':''))+'每次相遇请求 2 次，舞麟和古月 4 次。持续交流默认开启，不限次数，自动相遇至少间隔 90 秒，会消耗 API 额度。关闭持续交流后最多自动相遇 4 次。手动拖近另计。共享包括你与角色的聊天，关闭即清空。',this.english))
         .fontColor(MUTED).fontSize(13).lineHeight(20)
       Text(tr(names[this.selectedActor()]+'的表达偏好',this.english)).fontColor(INK).fontWeight(FontWeight.Bold).fontSize(17)
       Text(tr(this.styleText||'告诉 TA 你喜欢的说话方式，或点下方设置。',this.english)).fontColor(MUTED).fontSize(14)
@@ -410,8 +429,8 @@ struct Index {
       }.width('100%').justifyContent(FlexAlign.SpaceBetween)
       if(this.bones&&(this.reader>=0||this.rows===3)){
         Row({space:6}){
-          ForEach(['nod','tilt','shake','wave'],(name:string,i:number)=>{
-            Button(this.english?['Nod','Tilt','Shake','Wave'][i]:['点头','歪头','摇头','挥手'][i])
+          ForEach(mobileMask===3?['nod','tilt','shake','wave','sit']:['nod','tilt','shake','wave'],(name:string,i:number)=>{
+            Button(this.english?['Nod','Tilt','Shake','Wave','Sit'][i]:['点头','歪头','摇头','挥手','坐下'][i])
               .layoutWeight(1).fontSize(14).height(36).padding(0)
               .backgroundColor('#EDE8FB').fontColor(PURPLE)
               .enabled(!this.parkDemo).onClick(()=>{this.trial=name+':'+Date.now()})
@@ -478,8 +497,7 @@ struct Index {
         this.pill('大小', () => { this.panel = '桌宠大小' })
         Blank().width(6).layoutWeight(0)
         this.pill('聊天设置', () => {
-          this.service = this.provider === LOCAL ? DEEP : this.provider
-          this.name = this.model || selectedModel(this.service)
+          this.editModel(this.perPet?this.selectedActor():-1)
           this.scroller.scrollEdge(Edge.Top)
           this.panel = '聊天设置'
         })
@@ -580,6 +598,14 @@ struct Index {
           .fontSize(14).height(36).fontColor('#FFFFFF').backgroundColor(this.whale?BLUE:PURPLE)
           .enabled(!this.authorizing).onClick(()=>{if(this.manualDesk==='auto')this.finishDesk(false);else this.promptVision()})
       }.padding(10).backgroundColor('#F4F2FC').borderRadius(14).width('100%')
+      Row({space:8}){
+        Text(this.english?'Pet journal':'陪伴手记').fontSize(15).fontWeight(FontWeight.Medium).fontColor(INK)
+        Blank()
+        if(this.journalRevision>=0){
+          Text(petMood(journalOf(this.selectedActor()).mood(),this.english)+'  ›').fontColor(PURPLE).fontSize(15)
+        }
+      }.width('100%').backgroundColor('#F0EBFC').padding(12).borderRadius(16)
+        .onClick(()=>{this.panel='陪伴手记';this.scroller.scrollEdge(Edge.Top)})
       if (this.provider !== LOCAL) {
         Row() {
           Column({ space: 4 }) {
@@ -618,6 +644,19 @@ struct Index {
   devicePanel() {
     Text(this.speech).width('100%').padding(15).fontColor(INK).fontSize(15)
       .lineHeight(22).backgroundColor('#ECE6FB').borderRadius(16).maxLines(4)
+    Row({space:8}){
+      this.pill(this.english?'Read aloud':'朗读这条',()=>{sayLocal(this.speech,this.english,(msg:string)=>{this.voiceStatus=msg})})
+      this.pill(this.english?'Stop reading':'停止朗读',()=>{stopVoice();this.voiceStatus=''})
+    }
+    if(this.voiceStatus){Text(this.voiceStatus).fontSize(13).fontColor(MUTED)}
+    Text(this.english?'Try “Remind me in 15 minutes”. One timer runs at a time. Paste text after “Summarize:” or “Translate to English:”. Only this excerpt goes to the selected model.':'可说「15分钟后提醒我」或「取消提醒」。新提醒会替换旧的。输入「总结：」「翻译成英文：」「提取待办：」并粘贴选文，仅将选文交给所选模型。')
+      .fontSize(14).fontColor(MUTED).lineHeight(22)
+    Text(this.english?'Try “Set alarm for 07:30”, “Timer 10 minutes”, “Add event tomorrow 09:00 Planning”. Reminders use system notifications.':'可用系统输入法说「每天早上七点的闹钟」「倒计时十分钟」「添加日程 明天 09:00 开会」。闹钟与倒计时通过系统代理提醒，日程仅在本机显示。')
+      .fontSize(14).fontColor(MUTED).lineHeight(22)
+    Row({space:8}){
+      this.pill(this.english?'Today’s agenda':'今天的日程',()=>{send('今天的日程')})
+      this.pill(this.english?'Tomorrow':'明天的日程',()=>{send('明天的日程')})
+    }
     Text(tr('本机操作',this.english)).fontWeight(FontWeight.Bold).fontSize(17).fontColor(INK)
     Text(tr('在聊天里直接说「打开计算器并查看电量」。所有模型共用本机指令，无需再次确认。若系统计算器打不开，将使用桌宠计算器。',this.english))
       .fontSize(14).fontColor(MUTED).lineHeight(22)
@@ -628,6 +667,56 @@ struct Index {
     Text(tr('返回和回桌面需要电脑助手。翻页可用电脑助手或系统已启用的「Rainling · 翻页」服务。系统可能限制应用跳转。',this.english))
       .fontSize(14).fontColor(MUTED).lineHeight(22)
     this.commands(['回到桌面','返回上一页','向上翻页','向下翻页'])
+  }
+
+  @StorageLink('perPet') perPet:boolean=false
+  @StorageLink('bothOnline') bothOnline:boolean=false
+  @StorageLink('routeEpoch') routeEpoch:number=0
+  @State editingPet:number=-1
+  private editModel(id:number):void{
+    const choice=routes.pick(id)
+    this.editingPet=id
+    this.service=choice.provider
+    this.name=choice.model||selectedModel(this.service)
+    this.token=''
+    this.notice=''
+  }
+  private modelLabel(id:number,epoch:number):string{
+    const item=routes.pick(id)
+    if(item.provider===LOCAL)return this.english?'Offline':'离线'
+    if(item.provider===LUNA)return 'Codex · PC'
+    if(item.provider===WATER&&item.model===WATER_MODEL)return 'Luna · Water555'
+    if(item.provider===DEEP&&item.model===defaultModel(DEEP))return 'DeepSeek Flash'
+    return item.provider+' · '+item.model
+  }
+  @Builder
+  routeEditor(){
+    Column({space:9}){
+      Row(){
+        Text(this.english?'Different models per pet':'按角色选择模型').fontSize(16).fontWeight(FontWeight.Medium).fontColor(INK).layoutWeight(1)
+        Toggle({type:ToggleType.Switch,isOn:this.perPet}).selectedColor(PURPLE).onChange((on:boolean)=>{
+          if(on===this.perPet)return
+          try{
+            switchRouting(on)
+            this.editModel(on?this.selectedActor():-1)
+          }catch(_){this.notice=this.english?'Unable to save choice':'无法保存，请重试。'}
+        })
+      }.width('100%')
+      if(this.perPet){
+        Row({space:7}){
+          ForEach([0,1],(id:number)=>{
+            Column({space:4}){
+              Text(tr(names[id],this.english)).fontSize(15).fontWeight(FontWeight.Medium).fontColor(this.editingPet===id?'#FFFFFF':INK)
+              Text(this.modelLabel(id,this.routeEpoch)).fontSize(12).fontColor(this.editingPet===id?'#F6F3FF':MUTED)
+                .maxLines(1).textOverflow({overflow:TextOverflow.Ellipsis})
+            }.layoutWeight(1).padding(11).borderRadius(14).backgroundColor(this.editingPet===id?PURPLE:'#F2EFFB')
+              .onClick(()=>{if(this.editingPet!==id)this.editModel(id)})
+          },(id:number)=>id.toString())
+        }.width('100%')
+        Text(this.english?'Save one pet at a time. Each speaker uses its own model. Both must be online for encounters. Same provider shares one key.':'选中角色后单独保存。两只都联网才会相遇对话，每句由发言者的模型生成。同一服务共用一份密钥。').fontSize(13).fontColor(MUTED)
+      }
+      Text(this.english?'Switching starts a new chat. Turning off restores the shared model. Shared context can reach both providers.':'切换会新建对话。关闭后恢复共用模型，独立设置保留。开启上下文共享时，两家服务都可能收到共享内容。').fontSize(12).fontColor(MUTED)
+    }.alignItems(HorizontalAlign.Start).padding(14).borderRadius(20).backgroundColor('#FFFFFF').width('100%')
   }
 
   private hasSavedKey():boolean{
@@ -679,11 +768,13 @@ struct Index {
       Toggle({type:ToggleType.Switch,isOn:this.bones}).selectedColor(PURPLE)
         .onChange((on:boolean)=>saveChoice('bones',on))
     }.width('100%').padding(14).borderRadius(20).backgroundColor('#FFFFFF')
+    CarePanel()
     UsagePanel()
   }
 
   @Builder
   serviceSettings(){
+    if(mobileMask===3){this.routeEditor()}
     Text(tr('所有模式都支持「打开计算器」「查电量」等本机指令。可在首页的「设备」查看支持的操作。主动陪伴不会操作设备。',this.english))
       .fontColor(MUTED).fontSize(14).lineHeight(21)
     Flex({ wrap: FlexWrap.Wrap, space: { main: LengthMetrics.vp(5), cross: LengthMetrics.vp(5) } }) {
@@ -693,7 +784,8 @@ struct Index {
             this.token = ''
             this.service = item
             this.notice = ''
-            this.name = selectedModel(item)
+            const saved=routes.pick(this.editingPet)
+            this.name = saved.provider===item?saved.model:selectedModel(item)
           }
         })
       })
@@ -737,12 +829,15 @@ struct Index {
     if (this.notice) { Text(tr(this.notice,this.english)).fontColor(MUTED).fontSize(14) }
     Text(tr('人设和表达偏好保存在本机，换密钥或模型后继续使用。应用设置会开始新对话，不转发之前的聊天。',this.english))
       .fontColor(MUTED).fontSize(14).lineHeight(22)
-    Button(tr('应用设置并新建对话',this.english)).width('100%').backgroundColor(PURPLE)
+    Button(this.perPet&&this.editingPet>=0?(this.english?'Save for ':'保存给')+tr(names[this.editingPet],this.english):tr('应用设置并新建对话',this.english)).width('100%').backgroundColor(PURPLE)
       .enabled(this.service === LOCAL || this.service === LUNA || (this.name.trim().length > 0 && (this.token.trim().length > 0 || this.hasSavedKey())))
       .onClick(() => {
         try {
-          applyService(this.service, this.name, this.token)
-          this.close()
+          applyService(this.service,this.name,this.token,this.editingPet)
+          if(this.perPet){
+            this.token=''
+            this.notice=tr(names[this.editingPet],this.english)+(this.english?' · Saved':' · 已保存')
+          }else this.close()
         } catch (_) { this.notice = '设置未生效，请检查密钥格式及设备解锁状态。' }
       })
   }
@@ -760,8 +855,11 @@ struct Index {
           this.notice = await importSkin(this.contextOfPage()) ? '已导入，主界面和闪控窗同步更新。' : ''
         } catch (_) { this.notice = '导入失败，请检查图集格式、尺寸和文件大小。' }
       })
-    if (this.rows !== 3) {
-      this.pill('恢复内置形象', () => { try { resetSkin(); this.notice = '' } catch (_) { this.notice = '恢复失败，请重试。' } })
+    if (this.hasSkin) {
+      this.pill(this.english?(this.rows===3?'Wear imported':'Wear built-in'):(this.rows===3?'穿回已导入图集':'换回内置 · 保留图集'), () => {
+        try{wearDefault(this.rows!==3);this.notice=''}catch(_){this.notice=this.english?'Try again':'切换失败，请重试。'}
+      })
+      Text(this.english?'New imports replace the saved sheet.':'导入新图集会替换当前角色上一次的图集。').fontSize(13).fontColor(MUTED)
     }
     Text(tr(this.notice,this.english)).fontSize(14).fontColor(MUTED)
   }
@@ -824,6 +922,8 @@ struct Index {
             })
           } else if (this.panel === '换装') {
             this.wardrobe()
+          } else if(this.panel==='陪伴手记'){
+            JournalPage({actor:this.selectedActor(),en:this.english})
           } else if (this.panel === '记录') {
             this.history()
           } else {

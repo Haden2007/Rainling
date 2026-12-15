@@ -10,7 +10,8 @@ import java.util.Set;
 final class Water555 {
     static final String NAME="Water555", BASE="https://ai.water555.com/v1/", DEFAULT="gpt-6-luna";
     static boolean enabled(String appId){return "com.rainling.skypet".equals(appId)||
-        "com.rainling.skypet.personal".equals(appId)||"com.rainling.skypet.duo".equals(appId);}
+        "com.rainling.skypet.personal".equals(appId)||"com.rainling.skypet.duo".equals(appId)||"com.rainling.skypet.duo.standard".equals(appId)||
+        "com.rainling.skypet.pixel".equals(appId)||"com.rainling.skypet.pixel.standard".equals(appId);}
     static String token(String value)throws IOException{
         String key=value.trim().replaceFirst("(?i)^Bearer\\s+","").trim();
         if(!key.matches("[!-~]{12,512}"))throw new IOException();

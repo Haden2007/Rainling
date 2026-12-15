@@ -4,7 +4,8 @@ import {resolve,basename} from 'node:path'
 import {fileURLToPath} from 'node:url'
 import assert from 'node:assert/strict'
 process.chdir(fileURLToPath(new URL('..',import.meta.url)))
-const root=resolve('build/RainlingDuo')
+const pixel=process.argv.includes('--pixel')
+const root=resolve(pixel?'build/RainlingPixel':'build/RainlingDuo')
 const src='entry/src/main/ets/', core=src+'core/', pages=src+'pages/'
 const read=f=>readFileSync(root+'/'+f,'utf8').replaceAll('\r\n','\n')
 const save=(f,s)=>writeFileSync(root+'/'+f,s)
@@ -64,6 +65,15 @@ patch(core+'Language.ts',s=>s.replace(/  "唐舞麟":.*?\n}/s,'}')
   .replace(', or 4 for Wulin and Gu Yue',''))
 patch(core+'Protocol.ts',s=>s.replace('唐舞麟|古月娜|克莱恩|奥黛丽|伦纳德|梅迪奇|',''))
 assert.equal(JSON.parse(read('AppScope/app.json5')).app.bundleName,'com.rainling.skypet.duo')
+for(const f of ['Readers.ts','Friends.ts'])patch(core+f,s=>s.replaceAll('紫晶龙角和小翅膀','珍珠白龙角、六瓣结发饰和小翅膀'))
+for(const f of ['guest_7.webp','bones_7.png','bones_8.png'])
+  copyFileSync('tools/animation/duo/'+f,root+'/entry/src/main/resources/base/media/'+f)
 assert.doesNotMatch(read(pages+'RigCanvas.ets'),/(bones|guest)_(0|1|9)/)
 assert.doesNotMatch(read(pages+'Index.ets')+read(core+'Readers.ts'),/舞麟|古月|StarGame/)
-console.log('Rainling Duo staged')
+if(pixel){
+  copyFileSync('tools/check-arkts.mjs',root+'/tools/check-arkts.mjs')
+  patch('AppScope/app.json5',s=>s.replace('com.rainling.skypet.duo','com.rainling.skypet.pixel').replace('20908','21100').replace('2.9.8','2.11.0'))
+  patch('AppScope/resources/base/element/string.json',s=>s.replaceAll('Rainling Duo','Rainling Pixel'))
+  if(!process.argv.includes('--config'))(await import('../characters/asuka/pixel/edition.mjs')).harmony(root)
+}
+console.log(pixel?'Pixel staged':'Rainling Duo staged')

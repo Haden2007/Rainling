@@ -2,6 +2,8 @@
 const $=id=>document.getElementById(id)
 const floating=Phone.floating(),chatOnly=floating&&Phone.chatOnly()
 Motion.minimumSleepMs=12000
+Motion.life=mobileMask===3
+let nextRhythm=0
 let state, mem, role=-1, reader, page='', topic=0, stageMode='pet', side=108, trackWidth=0
 let held=false,pressing=false, timer, localText='', pending=null, motion=new Motion(), art={}, skinVersion=0
 let last=performance.now(), lastPaint='', variation=0, oldSize=0
@@ -100,6 +102,7 @@ function togglePark(){
   const stage=elem('canvas','',$('preview'),'pairStage')
   stage.width=720;stage.height=480
   const slot=costume(role,state.uniform),display=new ParkPreview(parkIndex++)
+  display.play.explore=Motion.life
   display.slot=slot
   parkPreview={stage,sheets:[art.parts],display,ctx:stage.getContext('2d'),rig:new Skeleton(),actor:new Motion()}
   $('parkToggle').textContent=state.english?'Stop preview':'结束预览'
@@ -153,6 +156,12 @@ function desktopBoxes(){
   crew.desks=state?.play&&state.deskReady?platforms(icons,state.density,trackWidth+side,floorY+side):[]
 }
 let leadY=0,floorY=0,lastGroup=''
+function canMeet(){return state.perPet?state.routes.every(r=>r.provider!==LOCAL):state.provider!==LOCAL}
+function requestMeeting(){
+  const id=crew.who,route=state.perPet?state.routes[id]:state
+  if(!route||route.provider===LOCAL){crew.stop();return}
+  Phone.meet(crew.body(route.provider,route.model,state.tastes[id],bookFor(id).socialHint(crew.other,crew.share)),crew.ticket,id,state.generation)
+}
 function updateGroup(dt){
   // A focused conversation pauses encounters, but never removes another actor.
   const hide=state.selecting && stageMode==='pet'
@@ -160,13 +169,13 @@ function updateGroup(dt){
   crew.playing=!!play.phase||motion.sleeping()
   crew.continuous=state.continuous
   crew.bones=state.bones;crew.uniform=state.uniform
-  crew.enabled=!paused&&state.social&&state.provider!==LOCAL
-  crew.share=state.share
+  crew.enabled=!paused&&!quiet()&&state.social&&canMeet()
+  if(crew.share!==state.share){crew.stop();crew.events=[];crew.shared=[];crew.share=state.share}
   crew.events=state.share?mem.common||[]:[]
   crew.tick(Math.min(dt,120),role,state.mask,trackWidth,floorY,side,motion.x*trackWidth,leadY,
     state.walk&&!paused,state.busy||held||pressing||paused,Motion.stillSeconds)
   crew.drive(motion)
-  if(crew.request)Phone.meet(crew.body(state.provider,state.model,state.tastes[crew.who]),crew.ticket)
+  if(crew.request)requestMeeting()
   const active=crew.find(crew.pending?crew.who:crew.speaker)
   const ladders=paused?[]:crew.members.map(p=>p.id===role?play.ladder:p.play.ladder).filter(a=>a.length)
   // Keep the promoted native sprite until the WebView can show its replacement.
@@ -190,10 +199,18 @@ function frame(){
     canvas.style.width=canvas.style.height=side+'px';oldSize=side
   }
   Motion.stillSeconds=Math.max(Number(state.gap)||60,state.auto&&mem.gap||0)
+  if(Motion.life&&now>=nextRhythm){
+    nextRhythm=now+10000
+    Motion.hour=new Date().getHours()
+    Motion.feelings=[bookFor(0).mood(),bookFor(1).mood()]
+    motion.actor=role
+  }
   if(floating)updateGroup(dt)
   const walk=!crew.involved(role)&&state.walk&&!held&&!pressing&&stageMode==='pet'&&!page
   playWait=Math.max(0,playWait-dt)
   play.acrobatics=useBones()
+  play.explore=Motion.life
+  if(Motion.life&&crew.desks.length)play.others=crew.members.filter(p=>p.id!==role).map(p=>[p.x,p.y,p.x+side,p.y+side])
   playing=floating&&!motion.sleeping()&&playWait<=0&&stageMode==='pet'&&!held&&play.tick(dt,crew.desks,trackWidth,floorY,side,motion.x*trackWidth,leadY,state.walk&&state.play,
     pressing||crew.involved(role)||state.busy||playWait>0,5,motion.readyToAct())
   if(playing){
@@ -279,6 +296,7 @@ function greeting(){if(state.english)return enGreeting(role);return reader?.gree
 function sync(){
   const old=state
   state=JSON.parse(Phone.state())
+  nextRhythm=0
   if(old?.english!==state.english){
     localize()
     crew.english=!!state.english
@@ -303,7 +321,9 @@ function sync(){
   document.body.style.setProperty('--brand',reader?.accent||(role?'#236bb5':'#6651ae'))
   document.body.style.setProperty('--tint',reader?.tint||(role?'#b5e3ff':'#d6ceff'))
   $('chatName').textContent=nameOf(role)
-  $('send').disabled=state.busy
+  $('send').disabled=false
+  $('send').textContent=state.busy?'■':'↑'
+  $('send').setAttribute('aria-label',state.busy?(state.english?'Stop':'停止'):t('发送'))
   $('pause').textContent=t(state.walk?'停下':'散步')
   if(!floating)Phone.selecting(page==='friends'&&!document.hidden)
   $('home').hidden=floating||!!page
@@ -316,6 +336,9 @@ function sync(){
   $('together').textContent=state.mask?t('和同伴一起'):''
   $('caption').textContent=''
   $('name').textContent=nameOf(role)
+  $('journalLabel').textContent=state.english?'Pet journal':'陪伴手记'
+  const journal=bookFor(role)
+  $('journalMood').textContent=(journal.enabled?petMood(journal.mood(),state.english):(state.english?'Paused':'已暂停'))+'  ›'
   $('dress').hidden=!!reader&&role!==2;$('pace').hidden=false
   $('topics').hidden=!reader
   $('ask').textContent=topicText()
@@ -328,6 +351,8 @@ function sync(){
   $('walk').checked=state.walk
   $('seconds').textContent=String(state.gap).length>6?(state.english?'Still time':'静止时间'):t('间隔 '+state.gap+' 秒')
   $('start').textContent=t(state.float?'收回桌宠':'放到桌面散步')
+  if(page==='prefs')carePanel()
+  if(page==='skin'&&role<2&&(old?.skin!==state.skin||old?.hasSkin!==state.hasSkin))panel(page)
   if(['history','device','friends'].includes(page)){
     const pos=$('sheet').scrollTop;panel(page);if(page==='friends')$('sheet').scrollTop=pos
   }
@@ -339,6 +364,28 @@ function clearWaterList(){
   waterCallback=null
 }
 function receive(event,data){
+  if(event==='systemReply'){
+    const split=data.indexOf('|')
+    if(!pending?.systemTask||+data.slice(0,split)!==pending.gen)return
+    const gen=pending.gen
+    pending=null
+    localText=data.slice(split+1)
+    Phone.releaseTask(gen)
+    return
+  }
+  if(event==='dictation'){
+    if(state.busy)return
+    closePanel()
+    const words=data.trim().slice(0,1500)
+    if(deskTask(words).op||localTimer(words)||directPlan(words).length)send(words)
+    else{$('input').value=words;$('input').focus()}
+    return
+  }
+  if(event==='stopped'){
+    pending=null
+    localText=state.english?'Stopped. Completed steps remain in effect.':'已停止，已完成的步骤仍然生效。'
+    sync();return
+  }
   if(event==='waterModels'){
     const split=data.indexOf('|')
     if(!waterCallback||+data.slice(0,split)!==waterTicket)return
@@ -347,7 +394,8 @@ function receive(event,data){
     update(data.slice(split+1))
     return
   }
-  if(event==='billing'){if(page==='prefs')renderBill();return}
+  if(event==='modelsChanged'){crew.stop();crew.events=[];crew.shared=[];localText='';stopBubbles();sync();return}
+  if(event==='billing'){careDay=-1;if(page==='prefs'){renderBill();carePanel()}return}
   if(event==='desks'){icons=JSON.parse(data);desktopBoxes();return}
   if(event==='friend'){
     const [who,op,x,y]=data.split(','),p=crew.find(+who)
@@ -362,13 +410,24 @@ function receive(event,data){
     if(ticket!==crew.ticket||!crew.pending||state.busy)return
     let answer=''
     try{answer=readAnswer(data.slice(split+1))}catch{}
+    const first=crew.firstLine()
     crew.answer(ticket,answer)
+    if(crew.talking&&crew.line&&(first||crew.share)){
+      for(const id of [crew.who,crew.other]){
+        const book=bookFor(id),peer=id===crew.who?crew.other:crew.who
+        if(!book.enabled)continue
+        if(first)book.meet(peer)
+        if(Motion.life&&crew.share)book.together(peer,crew.line)
+        persistBook(id,book)
+      }
+    }
     if(state.share)mem.common=crew.events
     mem.meetFailed=!answer
     commit('sync')
     return
   }
   if(event==='geometry')return geometry(data)
+  if(event==='pull'){const [x,y]=data.split(',');motion.pull(+x,+y);return}
   if(event==='look'){const [x,y]=data.split(',');motion.look(+x,+y);return}
   if(event==='hold'){held=data==='1';if(held)play.release();if(!held){motion.dropped();crew.drop(role)};return}
   if(event==='pressed'){pressing=data==='1';Phone.touch();return}
@@ -402,20 +461,31 @@ function tap(){
     if(floating)Phone.mode('bubble')
   }
 }
+function bookFor(id){return new PetJournal(Phone.journal(id))}
+function persistBook(id,book){Phone.saveJournal(id,JSON.stringify(book))}
 const historyFor=()=>mem.books[role]||[]
 function commit(kind){Phone.commit(state.generation,JSON.stringify(mem),kind)}
 function finish(answer,failure=false){
   if(!pending)return
   const req=pending;pending=null
   const line=spokenPart(answer,state.english)
-  if(!failure){
+  if(req.isolated)mem.action='nod'
+  if(!failure&&!req.isolated){
     const messages=req.auto?[]:[new Message('user',req.text)]
     messages.push(new Message('assistant',line))
-    if(state.share&&!req.auto&&!directPlan(req.text).length&&!req.proposal){
+    if(state.share&&!req.auto&&!req.privateTurn&&!directPlan(req.text).length&&!req.proposal){
       mem.common=remember(remember(mem.common||[],'用户对'+nameOf(role),req.text),nameOf(role),line)
     }
     mem.books[role]=historyFor().concat(messages).slice(-40)
     mem.action=(useBones()&&rigAction(answer))||(reader?guestAction(line):actionOf(answer))
+    if(!req.auto&&!req.proposal&&!req.device){
+      const book=bookFor(role)
+      if(book.enabled){
+        book.chat(req.text)
+        if(!answer.trim().startsWith('['))mem.action=book.gesture(mem.action)
+        persistBook(role,book)
+      }
+    }
     if(state.auto&&aiInterval(answer))mem.gap=aiInterval(answer)
   }
   mem.languages??={};mem.languages[role]=!!state.english
@@ -431,6 +501,7 @@ function response(data){
     const raw=data.slice(i+1)
     if(/^\d+$/.test(raw)&&state.english)return finish(state.provider===LUNA?'Connect the Luna desktop helper.':+raw?'Request failed ('+raw+'). '+t(explain(+raw)):'Check your connection and key.',true)
     if(/^\d+$/.test(raw))return finish(state.provider===LUNA?'Luna 未连接，请启动安卓电脑助手。':+raw?'请求失败（'+raw+'）。'+explain(+raw):'连接失败，请检查网络和密钥。',true)
+    if(pending.isolated)return finish(readAnswer(raw))
     const app=requestedApp(raw,pending.proposal)
     if(app)return runSteps([app])
     finish(readAnswer(raw))
@@ -441,6 +512,12 @@ async function runSteps(steps){
   if(!steps.length||steps.length>3||!steps.every(stepTitle))return finish(state.english?'Unsupported command.':'指令暂不支持。',true)
   for(const step of steps){
     if(pending!==req)return
+    if(steps.length>1){
+      const progress=(done.length+1)+' / '+steps.length+'  '+t(stepTitle(step))
+      for(const id of ['speech','say'])$(id).textContent=progress
+      await new Promise(r=>setTimeout(r,600))
+      if(pending!==req||!Phone.validRequest(req.gen))return
+    }
     if(step.startsWith('calc:')){
       openCalc(step.slice(5))
       done.push(formulaText(formula)+' = '+calculate(formula));continue
@@ -449,6 +526,7 @@ async function runSteps(steps){
       Phone.mode('pet');await new Promise(r=>setTimeout(r,180))
       if(pending!==req)return
     }
+    if(!Phone.validRequest(req.gen))return
     const result=Phone.operate(step)
     if(step==='battery'){done.push('当前电量 '+result+'%');continue}
     if(result==='ok'){done.push('已'+stepTitle(step));if(steps.length>1)await new Promise(r=>setTimeout(r,550));continue}
@@ -463,15 +541,47 @@ function send(input,auto=false){
   if(!text||pending||!Phone.acquire(state.generation))return
   const proposal=!auto&&state.provider===DEEP?suggestedApp(text):''
   pending={text,auto,gen:state.generation,proposal}
+  const task=auto?null:deskTask(text)
+  if(task?.op){
+    pending.systemTask=true
+    if(task.op==='invalid'){
+      const old=pending.gen;pending=null
+      localText=state.english?'Check the time. For alarms, choose the next occurrence.':'请检查时间。闹钟只支持下一次响铃或每天重复。'
+      return Phone.releaseTask(old)
+    }
+    return Phone.scheduleTask(JSON.stringify(task),pending.gen)
+  }
+  const excerpt=auto?[]:documentTask(text),timer=auto?0:localTimer(text)
+  if(timer){
+    pending.isolated=true
+    if(timer>=-1)Phone.reminder(timer)
+    return finish(timerReply(timer,state.english))
+  }
+  if(excerpt.length){
+    pending.isolated=true
+    if(state.provider===LOCAL)return finish(state.english?'Choose an online model first.':'请先选择在线模型。',true)
+    return Phone.request(excerptBody(state.model,excerpt,state.english),pending.gen,0)
+  }
   const steps=auto?[]:directPlan(text)
-  if(steps.length)return runSteps(steps)
+  const book=bookFor(role)
+  pending.privateTurn=book.privateTurn(text)
+  const note=auto?'':noteCommand(text)
+  if(note){
+    const saved=book.put(note)
+    if(saved)persistBook(role,book)
+    mem.lines[role]=saved?(state.english?'Saved to my journal.':'记好啦，放在我的陪伴手记里了。'):(state.english?'Not saved. Check the journal settings, length or sensitive content.':'未保存，请检查手记开关、容量、长度或敏感信息。')
+    mem.languages??={};mem.languages[role]=!!state.english
+    mem.action=saved?'heart':'wave';mem.proactive=false;pending=null
+    return commit('reply')
+  }
+  if(steps.length){pending.device=true;return runSteps(steps)}
   const taste=auto?state.tastes[role]:preference(state.tastes[role],text)
   if(taste!==state.tastes[role])Phone.taste(role,taste)
   if(state.provider===LOCAL){
     const prev=historyFor().at(-2)?.content||''
-    return finish(state.english?enReply(role,text,variation++):reader?readerReply(role-2,text,variation++,prev):localReply(text,role===1))
+    return finish(book.recall(text,state.english)||(state.english?enReply(role,text,variation++):reader?readerReply(role-2,text,variation++,prev):localReply(text,role===1)))
   }
-  let body=requestBody(state.provider,state.model,historyFor(),text,role===1,state.auto,role-2,proposal,taste,state.share?background(mem.common||[]):'',!!state.english,useBones())
+  let body=requestBody(state.provider,state.model,historyFor(),text,role===1,state.auto,role-2,proposal,taste,state.share?background(mem.common||[]):'',!!state.english,useBones(),'',book.context(Date.now(),text))
   if(auto){
     const payload=JSON.parse(body)
     const rule=state.english?'Share a small thought in 2 or 3 connected sentences, one per line, at most 9 words each.':'这次主动说两到三句连贯的短话，每句一行，每句不超过二十字。'
@@ -481,7 +591,12 @@ function send(input,auto=false){
   Phone.request(body,state.generation,auto?1:proposal?2:0)
 }
 function idleCheck(){
-  if(motion.sleeping()||state.provider===LOCAL||!state.idle||mem.count>=4||state.busy||pressing||stageMode!=='pet'||page||document.activeElement===$('input'))return
+  if(!state.busy&&Phone.takeReminder()&&Phone.acquire(state.generation)){
+    pending={text:'',gen:state.generation,isolated:true,auto:true}
+    return finish(state.english?'Time is up. Take a short break.':'时间到了，休息一下吧。')
+  }
+  if(Motion.life&&(Motion.hour>=23||Motion.hour<6))return
+  if(quiet()||motion.sleeping()||state.provider===LOCAL||!state.idle||mem.count>=4||state.busy||pressing||stageMode!=='pet'||page||document.activeElement===$('input'))return
   if(Date.now()-(mem.lastIdle||0)<900000||!Phone.idle())return
   mem.lastIdle=Date.now();mem.count=(mem.count||0)+1
   const idea=reader?readerIdle(role-2,mem.count-1):'按你的性格分享一件新鲜小事，再自然地接上一两句。'
@@ -519,6 +634,62 @@ function slider(label,key,min,max,step){
   update()
   for(const v of (key==='size'?[60,100,150,200]:[15,45,90,180]))btn(v+(key==='size'?'%':' 秒'),()=>{input.value=v;input.oninput()})
 }
+let careDay=-1,careCalls=0,careStamp='',careMessage=''
+function todayCalls(){
+  const day=Math.floor((Date.now()+28800000)/86400000)
+  if(day!==careDay){
+    careCalls=Phone.callsToday()
+    careDay=day
+  }
+  return careCalls
+}
+function quiet(){
+  return quietReason(state.quietUntil,state.callLimit,state.callLimit?todayCalls():0)>0
+}
+function carePanel(){
+  const box=$('carePanel')
+  if(!box)return
+  const en=state.english,focus=state.quietUntil>Date.now()
+  const summary=quietText(state.quietUntil,state.callLimit,todayCalls(),en)
+  const stamp=[summary,state.saver,en,careMessage].join('|')
+  if(stamp===careStamp)return
+  careStamp=stamp
+  box.replaceChildren()
+  elem('h3',en?'Focus & battery':'专注与省电',box)
+  elem('small',summary,box)
+  const row=elem('div','',box)
+  for(const n of focus?[0]:[25,50])btn(n?(en?'Focus '+n+' min':'专注 '+n+' 分钟'):(en?'End focus':'结束专注'),()=>Phone.change('quietUntil',n),row,focus?'selected':'')
+  btn(en?(state.saver?'Saver on':'Battery saver'):(state.saver?'省电中':'省电模式'),()=>Phone.change('saver',+!state.saver),row,state.saver?'selected':'')
+  elem('small',en?'Daily API budget · Beijing time. At the limit, only automatic chats pause. Saver targets 12 fps.':'每日 API 预算按北京时间重置。达到上限只暂停自动发言，手动聊天和提醒照常。省电模式约 12 帧/秒。',box)
+  const budget=elem('div','',box)
+  for(const n of [0,10,30,100])btn(n?String(n)+(en?' calls':' 次'):(en?'Off':'不限'),()=>Phone.change('callLimit',n),budget,state.callLimit===n?'selected':'')
+  const saved=Phone.localCopy(),copy=new DuoCopy(),ok=copy.read(saved)
+  elem('h3',en?'Local backup':'本机备份',box)
+  elem('small',en?'Both journals and preferences only. Removed on uninstall.':'只保存两只桌宠的手记与偏好，不含密钥和聊天记录。卸载会清除。',box)
+  if(ok)elem('small',new Date(copy.made).toLocaleString(),box)
+  const actions=elem('div','',box)
+  const ask=(label,confirm,fn)=>{
+    const b=btn(label,()=>{
+      if(confirm&&b.dataset.ready!=='yes'){
+        const status=$('copyResult');if(status)status.textContent=''
+        b.textContent=confirm;b.dataset.ready='yes'
+        setTimeout(()=>{b.textContent=label;b.dataset.ready=''},6000)
+        return
+      }
+      careMessage=fn()?(en?'Done':'已完成'):(en?'Failed. Finish any active chat and retry.':'未完成，请结束当前对话再试。')
+      careStamp='';carePanel()
+    },actions)
+  }
+  ask(en?'Back up':'立即备份',saved?(en?'Replace backup?':'确认覆盖备份？'):'',()=>{
+    const row=new DuoCopy(),current=JSON.parse(Phone.state())
+    const data=row.capture(bookFor(0),bookFor(1),current.tastes[0],current.tastes[1])
+    return row.read(data)&&Phone.keepCopy(data)
+  })
+  if(ok)ask(en?'Restore':'恢复',en?'Replace journals?':'确认替换现有手记？',()=>Phone.restoreCopy(...copy.books,...copy.styles))
+  if(saved)ask(en?'Delete':'删除备份',en?'Delete backup?':'确认删除备份？',()=>Phone.keepCopy(''))
+  if(careMessage)elem('small',careMessage,box).id='copyResult'
+}
+if(!floating)setInterval(()=>{if(page==='prefs')carePanel()},30000)
 let billPeriod=1,billOpen=false
 function renderBill(){
   const box=$('apiBill')
@@ -555,11 +726,96 @@ function renderBill(){
     'DeepSeek and OpenAI use estimated prices. Water555 shows calls and reported tokens only. See the gateway bill for charges.':
     'DeepSeek、OpenAI 按标准文本价格预估。Water555 仅统计调用和返回的 Token 用量，实际费用以中转站账单为准。'):costNote,box,'billNote')
 }
-function panel(which){
-  const titles={friends:'角色',history:'聊天记录',prefs:'聊天设置',size:'桌宠大小',gap:'散步节奏',skin:'换装',device:'设备操作'}
+function journalPage(diary=false){
+  const en=state.english,id=role,book=bookFor(id),host=$('body')
+  host.replaceChildren()
+  $('sheet').scrollTop=0
+  const render=(tab=diary)=>journalPage(tab)
+  const refresh=(next)=>{persistBook(id,next);render()}
+  const box=elem('div','',host,'logCard logHero')
+  const line=elem('div','',box,'line')
+  elem('strong',nameOf(id)+' · '+petMood(book.mood(),en),line)
+  const active=elem('input','',line)
+  active.type='checkbox';active.checked=book.enabled
+  active.setAttribute('aria-label',en?'Use journal':'使用陪伴手记')
+  active.onchange=()=>{const next=bookFor(id);next.enabled=active.checked;refresh(next)}
+  elem('small',en?book.totalDays+' days together':'已相伴 '+book.totalDays+' 天',box)
+  elem('p',book.enabled?(en?'Each pet has a local journal. Online chats use up to 5 pinned or relevant notes. Pin up to 3 to include them every time. Turn off to pause recording and recall.':'每个角色各自保存。在线聊天最多发送 5 条置顶或相关笔记。最多置顶 3 条，每次都会发送。关闭手记可暂停记录和回忆。'):(en?'Journal paused. Saved data is kept on this device.':'已暂停记录和回忆，原有手记仍保存在本机。'))
+  const tabs=elem('div','',host,'line logTabs')
+  btn((en?'Memory ':'记忆 ')+book.notes.length+'/24',()=>render(false),tabs,!diary?'logActive':'')
+  btn(en?'Diary':'日记',()=>render(true),tabs,diary?'logActive':'')
+  if(diary){
+    elem('p',en?'Written locally for the last 14 active days. No extra API calls.':'保留最近 14 个有互动的日子，在本机整理，不额外调用 API。')
+    if(!book.days.length)elem('p',en?'Chat with me to start our diary.':'聊上几句，我们就有第一篇日记了。')
+    for(const d of book.days){
+      const card=elem('div','',host,'logCard')
+      elem('strong',d.date+' · '+petMood(d.feeling,en),card)
+      elem('div','',card).textContent=book.diary(d,id,d.friend>=0?nameOf(d.friend):'',en)
+    }
+  }else{
+    let input,save,warning,cancel,index=-1
+    if(book.enabled){
+      const label=elem('label',en?'Learn preferences and plans':'自动记住偏好和计划')
+      const check=elem('input','',label)
+      check.type='checkbox';check.checked=book.learn
+      check.onchange=()=>{const next=bookFor(id);next.learn=check.checked;persistBook(id,next)}
+      input=elem('input','',host,'logInput')
+      input.placeholder=en?'Try: I like jasmine tea':'也可以在聊天中说「记住我喜欢茉莉茶」'
+      input.maxLength=80;input.autocomplete='off'
+      const row=elem('div','',host,'line')
+      cancel=btn(en?'Cancel':'取消',()=>render(),row)
+      cancel.hidden=true
+      save=btn(en?'Remember':'记住这件事',()=>{
+        const next=bookFor(id)
+        if(index>=0&&book.notes[index]?.text!==next.notes[index]?.text){render();return}
+        if(!next.put(input.value,index)){
+          warning.textContent=en?'Use 1–80 characters, no secrets, up to 24 notes.':'请填写 1–80 字，不能包含密钥等敏感信息，最多 24 条。'
+          return
+        }
+        refresh(next)
+      },row,'logSave')
+      save.disabled=true
+      warning=elem('small','',host,'logWarn')
+      input.oninput=()=>{warning.textContent='';save.disabled=!input.value.trim()}
+      input.onkeydown=e=>{if(e.key==='Enter'&&!e.isComposing)save.click()}
+    }
+    book.notes.forEach((n,i)=>{
+      const card=elem('div','',host,'logCard')
+      elem('div','',card).textContent=n.text
+      const row=elem('div','',card,'line')
+      elem('small',book.label(n,en),row)
+      if(book.enabled)btn(n.pinned?(en?'Unpin':'取消置顶'):(en?'Pin':'置顶'),()=>{
+        const next=bookFor(id)
+        if(next.notes[i]?.text!==n.text){render();return}
+        if(!next.pin(i)){warning.textContent=en?'Unpin a note first.':'最多置顶 3 条，请先取消一条。';return}
+        refresh(next)
+      },row)
+      if(book.enabled)btn(en?'Edit':'修改',()=>{
+        index=i;input.value=n.text;input.focus();input.select()
+        save.disabled=false;save.textContent=en?'Save':'保存修改';cancel.hidden=false
+        input.scrollIntoView({block:'center'})
+      },row)
+      btn(en?'Forget':'忘记',()=>{
+        const next=bookFor(id)
+        if(next.notes[i]?.text!==n.text){render();return}
+        next.notes.splice(i,1)
+        refresh(next)
+      },row,'logWarn')
+    })
+  }
+  let confirmed=false
+  const clear=btn(en?'Clear this journal':'清空此角色的手记',()=>{
+    if(!confirmed){confirmed=true;clear.textContent=en?'Confirm clearing this journal':'确认清空此角色的记忆和日记';return}
+    const next=new PetJournal(),old=bookFor(id)
+    next.enabled=old.enabled;next.learn=old.learn;refresh(next)
+  },host,'logWarn')
+}
+function panel(which,editId){
+  const titles={journal:'陪伴手记',friends:'角色',history:'聊天记录',prefs:'聊天设置',size:'桌宠大小',gap:'散步节奏',skin:'换装',device:'设备操作'}
   $('title').textContent=t(titles[which])
   $('body').replaceChildren()
   $('sheet').scrollTop=0
+  if(which==='journal')return journalPage()
   if(which==='friends'){
     elem('h3','一起散步 · '+(1+names.filter((_,id)=>state.mask&(1<<id)).length)+' / '+mobileRoles.length)
     btn('全部加入',()=>Phone.change('mask',mobileMask))
@@ -583,7 +839,7 @@ function panel(which){
       box.type='checkbox';box.checked=state[k]
       box.onchange=()=>{if(k==='share'&&!box.checked){mem.common=[];commit('clear')}Phone.change(k,+box.checked)}
     }
-    elem('p',state.provider===LOCAL?'当前离线，相遇时不会生成对话。':(mem.meetFailed?'上次相遇请求失败，请检查模型设置。':'')+'每次相遇调用模型 2 次，舞麟和古月 4 次。持续交流默认开启，不限次数，自动相遇至少间隔 90 秒，会消耗 API 额度。关闭持续交流后最多自动相遇 4 次。手动拖近另计。共享包括你与角色的聊天，关闭即清空。')
+    elem('p',!canMeet()?'当前离线，相遇时不会生成对话。':(mem.meetFailed?'上次相遇请求失败，请检查模型设置。':'')+'每次相遇调用模型 2 次，舞麟和古月 4 次。持续交流默认开启，不限次数，自动相遇至少间隔 90 秒，会消耗 API 额度。关闭持续交流后最多自动相遇 4 次。手动拖近另计。共享包括你与角色的聊天，关闭即清空。')
     elem('h3',nameOf(role)+'的表达偏好')
     elem('p',state.tastes[role]||'聊天时告诉 TA 你喜欢的说话方式，也可以点下面的词。')
     for(const word of ['简短','温柔一点','少反问','甜一点','清空偏好'])btn(word,()=>Phone.taste(role,preference(state.tastes[role],word)))
@@ -593,7 +849,8 @@ function panel(which){
     slider('当前大小','size',60,200,5)
     if(useBones()){
       const actions=elem('div','',$('body'),'rigActions')
-      for(const [key,cn,en] of [['nod','点头','Nod'],['tilt','歪头','Tilt'],['shake','摇头','Shake'],['wave','挥手','Wave']]){
+      for(const [key,cn,en] of [['nod','点头','Nod'],['tilt','歪头','Tilt'],['shake','摇头','Shake'],['wave','挥手','Wave'],['sit','坐下','Sit']]){
+        if(key==='sit'&&!Motion.life)continue
         btn(state.english?en:cn,()=>{stopPreview();motion.react(key)},actions)
       }
     }
@@ -639,7 +896,8 @@ function panel(which){
     elem('h3',nameOf(role))
     elem('p','导入 1536 × 1872 或 1536 × 2288 的八列 PNG / WebP 动作图集，只保存在本机。')
     btn('选择图集',()=>Phone.command('pick'))
-    btn('恢复默认',()=>Phone.command('reset'))
+    if(state.hasSkin)btn(state.english?(state.skin?'Wear built-in':'Wear imported'):(state.skin?'换回内置 · 保留图集':'穿回已导入图集'),()=>Phone.change('hideSkin',+state.skin))
+    elem('small',state.english?'Importing replaces this pet’s saved sheet.':'导入新图集会替换当前角色上一次的图集。')
   }else if(which==='history'){
     btn('清空本次对话',()=>{mem.common=[];delete mem.books[role];delete mem.lines[role];commit('clear')})
     for(const m of historyFor())elem('div',m.content,$('body'),'message'+(m.role==='user'?' me':''))
@@ -647,6 +905,15 @@ function panel(which){
     requestAnimationFrame(()=>$('sheet').scrollTop=$('sheet').scrollHeight)
   }else if(which==='device'){
     elem('div',$('speech').textContent,$('body'),'message')
+    elem('p',state.english?'Try “Remind me in 15 minutes”. Only one timer runs at a time. Paste text after “Summarize:” or “Translate to English:”. Only this excerpt goes to the configured model.':'可说「15分钟后提醒我」或「取消提醒」。新提醒会替换旧的。输入「总结：」「翻译成英文：」「提取待办：」并粘贴选文，仅将选文交给所选模型。')
+    elem('h3',state.english?'System assistant':'系统助手')
+    btn(state.english?'Speak':'语音指令',()=>Phone.assist(false))
+    btn(state.english?'Read aloud':'朗读这条',()=>Phone.readAloud($('speech').textContent.slice(0,2000)))
+    btn(state.english?'Stop reading':'停止朗读',()=>Phone.readAloud(''))
+    btn(state.english?'Default assistant':'设为默认助手',()=>Phone.assist(true))
+    btn(state.english?'Today’s agenda':'今天的日程',()=>send(state.english?'agenda today':'今天的日程'))
+    btn(state.english?'Power menu':'电源菜单',()=>send('打开电源菜单'))
+    elem('p',state.english?'Try “Set alarm for 07:30”, “Timer 10 minutes”, “Add event tomorrow 09:00 Planning”. Calendar results stay here. Confirm power operations in the system menu.':'试试「设置早上七点半的闹钟」「倒计时十分钟」「添加日程 明天 09:00 开会」。日程只在本机显示。电源菜单需要导航授权，最终关机由你确认。')
     elem('h3','本机操作')
     for(const cmd of ['打开计算器','查看电量','打开设置','打开日历','打开文件管理','打开浏览器','打开时钟','打开备忘录'])btn(cmd,()=>send(t(cmd)))
     elem('h3','无障碍导航 · '+(state.nav?'已连接':'未启用'))
@@ -660,7 +927,7 @@ function panel(which){
       if(english===!!state.english)return
       const fields=[select.value,model.value,token.value]
       Phone.change('english',+english)
-      sync();panel('prefs')
+      sync();panel('prefs',editing)
       const service=$('providerChoice')
       service.value=fields[0];service.onchange()
       $('modelName').value=fields[1];$('providerKey').value=fields[2]
@@ -669,30 +936,48 @@ function panel(which){
       const b=btn(en?'English':'中文',()=>changeLanguage(en),lang,en===!!state.english?'selected':'')
       b.setAttribute('aria-pressed',String(en===!!state.english))
     }
-    if(typeof state.showOnOpen==='boolean'){
-      const group=elem('div','',$('body'),'rigSetting')
-      const label=elem('label',state.english?'Show pets when Rainling opens':'打开应用时放出桌宠',group)
-      const show=elem('input','',label)
-      show.type='checkbox';show.checked=state.showOnOpen
-      show.onchange=()=>Phone.change('showOnOpen',+show.checked)
-      elem('small',state.english?'If you dismiss your pets, they stay hidden until you reopen Rainling.':'手动收回后，下次打开 Rainling 时再放出。',group)
-    }
-    const box=elem('div','',$('body'),'rigSetting')
-    const toggle=elem('label',state.english?'Skeletal motion · Beta':'骨骼动画 · 试用',box)
-    const enabled=elem('input','',toggle)
-    enabled.type='checkbox';enabled.checked=state.bones
-    enabled.onchange=()=>Phone.change('bones',+enabled.checked)
-    elem('small',state.english?'5 characters and 7 built-in looks. Try gestures under Size.':'支持 5 名角色、7 套内置造型。点「大小」试动作。',box)
-    elem('div','',$('body'),'apiBill').id='apiBill'
-    billPeriod=1;billOpen=false;renderBill()
     elem('h3','聊天服务')
+    let editing=state.perPet?(Number.isInteger(editId)?editId:role):-1
+    const activeModel=()=>editing<0?state:state.routes[editing]
+    let updateTabs=()=>{}
+    if(state.duoRoutes){
+      const box=elem('div','',$('body'),'modelRouting');box.id='modelRouting'
+      const label=elem('label',state.english?'Different models per pet':'按角色选择模型',box)
+      const toggle=elem('input','',label)
+      toggle.type='checkbox';toggle.checked=state.perPet
+      toggle.onchange=()=>{
+        if(!Phone.splitModels(toggle.checked)){toggle.checked=state.perPet;note.textContent=state.english?'Unable to save':'保存设置失败';return}
+        token.value='';localText='';sync();panel('prefs')
+        $('modelRouting')?.scrollIntoView({block:'nearest'})
+      }
+      const tabs=elem('div','',box,'modelCards')
+      updateTabs=()=>{
+        tabs.replaceChildren()
+        if(!state.perPet)return
+        state.routes.forEach(({provider,model},id)=>{
+          const card=btn('',()=>{
+            if(editing===id)return
+            editing=id;updateTabs()
+            select.value=activeModel().provider
+            select.onchange()
+          },tabs,id===editing?'selected':'')
+          elem('b',nameOf(id),card)
+          const caption=provider===WATER&&model==='gpt-6-luna'?'Luna · Water555':provider===LUNA?'Codex · PC':provider===LOCAL?t(LOCAL):
+            provider===DEEP&&model===defaultModel(DEEP)?'DeepSeek Flash':provider+' · '+model
+          elem('span',caption,card)
+        })
+      }
+      updateTabs()
+      if(state.perPet)elem('small',state.english?'Save one pet at a time. Both must be online for encounters. One key per provider.':'点选角色后单独保存。两只都联网才会相遇对话，每句由发言者的模型生成。同一服务共用一份密钥。',box)
+      elem('small',state.english?'Switching starts a new chat. Off restores the shared model. Shared context can reach both providers.':'切换会新建对话。关闭后恢复共用模型，独立设置保留。开启上下文共享时，两家服务都可能收到共享内容。',box)
+    }
     const select=elem('select');select.id='providerChoice'
     const providers=state.waterEnabled?[DEEP,GPT,WATER,LUNA,LOCAL]:[DEEP,GPT,LUNA,LOCAL]
     for(const p of providers){
       const label=p===WATER?'Luna · Water555':p===LUNA?(state.english?'Luna · PC helper':'Luna · 电脑助手'):p
       elem('option',label,select).value=p
     }
-    select.value=state.provider===LOCAL?DEEP:state.provider
+    select.value=activeModel().provider
     const group=elem('div')
     elem('h3','模型名称',group)
     const model=elem('input','',group);model.maxLength=120;model.id='modelName'
@@ -756,7 +1041,9 @@ function panel(which){
       group.hidden=s===LOCAL||s===LUNA
       token.value='';token.placeholder=t(saved?'已加密保存，留空沿用':'请输入 API Key')
       forget.hidden=!saved
-      model.value=s===state.provider&&state.model?state.model:relay?(state.waterModel||'gpt-6-luna'):defaultModel(s)
+      if(editing>=0)saveService.textContent=(state.english?'Save for ':'保存给')+nameOf(editing)
+      const selected=activeModel()
+      model.value=s===selected.provider&&selected.model?selected.model:relay?(state.waterModel||'gpt-6-luna'):defaultModel(s)
       if(relay){
         if(!saved)token.placeholder=state.english?'Your Water555 API token':'粘贴你自己的 Water555 API Token'
         help.textContent=state.english?
@@ -766,16 +1053,37 @@ function panel(which){
       }
       help.textContent=state.english?(s===LOCAL?'Offline replies use no API credits.':s===LUNA?'Requires the Android Luna helper and Codex sign-in on your computer. The last five exchanges are sent over ADB.':'Android Keystore protects the saved key. The selected provider receives the last five exchanges. API charges may apply.') :s===LOCAL?'使用本机问答，不消耗 API 额度。':s===LUNA?'需要电脑端安卓 Luna 助手及已登录的 Codex。通过 ADB 交换最近 5 轮对话。':'密钥在此设备使用 Android Keystore 加密。联网请求会向所选服务发送最近 5 轮对话，可能消耗额度。'+(s===DEEP?'默认使用 DeepSeek V4.1 Flash。':'')
     }
-    select.onchange()
     elem('p','人设和表达偏好保存在本机，换密钥或模型后继续使用。应用设置会开始新对话，不转发之前的聊天。')
-    btn('应用设置并新建对话',()=>{
+    const saveService=btn('应用设置并新建对话',()=>{
       if(select.value===WATER&&!state.waterSaved&&!token.value.trim()){
         note.textContent=state.english?'Enter your Water555 token.':'请填写自己的 Water555 Token。';return
       }
-      const err=Phone.configure(select.value,select.value===LOCAL?'':model.value,token.value.trim())
+      const err=Phone.configurePet(editing,select.value,select.value===LOCAL?'':model.value,token.value.trim())
       if(err){note.textContent=t(err);return}
-      token.value='';localText='';closePanel()
+      token.value='';localText=''
+      if(editing<0)return closePanel()
+      sync();updateTabs();select.onchange()
+      note.textContent=nameOf(editing)+(state.english?' · Saved':' · 已保存')
     },$('body'),'primary')
+    select.onchange()
+    if(typeof state.showOnOpen==='boolean'){
+      const group=elem('div','',$('body'),'rigSetting')
+      const label=elem('label',state.english?'Show pets when Rainling opens':'打开应用时放出桌宠',group)
+      const show=elem('input','',label)
+      show.type='checkbox';show.checked=state.showOnOpen
+      show.onchange=()=>Phone.change('showOnOpen',+show.checked)
+      elem('small',state.english?'If you dismiss your pets, they stay hidden until you reopen Rainling.':'手动收回后，下次打开 Rainling 时再放出。',group)
+    }
+    const box=elem('div','',$('body'),'rigSetting')
+    const toggle=elem('label',state.english?'Skeletal motion · Beta':'骨骼动画 · 试用',box)
+    const enabled=elem('input','',toggle)
+    enabled.type='checkbox';enabled.checked=state.bones
+    enabled.onchange=()=>Phone.change('bones',+enabled.checked)
+    elem('small',state.english?'5 characters and 7 built-in looks. Try gestures under Size.':'支持 5 名角色、7 套内置造型。点「大小」试动作。',box)
+    elem('div','',$('body'),'apiBill').id='carePanel'
+    careStamp='';careMessage='';carePanel()
+    elem('div','',$('body'),'apiBill').id='apiBill'
+    billPeriod=1;billOpen=false;renderBill()
     elem('p',state.english?'Check-ins are on by default. One request generates 2–3 sentences after 2 minutes of idle time. At least 15 minutes between rounds, up to 4 per session.':'主动陪伴默认开启，可随时关闭。空闲 2 分钟后会主动聊两三句，每轮只请求一次，间隔至少 15 分钟，每次开启最多 4 轮。')
   }
 }
@@ -821,7 +1129,8 @@ document.addEventListener('click',e=>{
 $('composer').onsubmit=e=>{
   e.preventDefault()
   const input=$('input')
-  if(!state.busy&&input.value.trim()){send(input.value);input.value='';input.blur()}
+  if(state.busy){Phone.stopRequest(state.generation);return}
+  if(input.value.trim()){send(input.value);input.value='';input.blur()}
 }
 $('play').onchange=e=>{
   if(e.target.checked&&!state.deskReady){
@@ -843,10 +1152,11 @@ if(!floating){
 }
 if(floating)$('composer').hidden=true
 sync()
+document.body.classList.remove('launching')
 if(floating){geometry(Phone.geometry());if(!chatOnly&&state.play&&state.walk&&state.deskReady)Phone.command('scan')}
 // Animate the rig on display ticks. Keep the original cadence for atlas-only pets.
 function nextFrame(now){
-  const wait=useBones()? (floating?30:15):48
+  const wait=state?.saver?84:useBones()? (floating?30:15):48
   if(now-last>=wait){if(document.hidden||(!floating&&page&&page!=='size'))last=now;else frame()}
   requestAnimationFrame(nextFrame)
 }

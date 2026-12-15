@@ -21,6 +21,8 @@ function petRects():number[][] {
 export function updatePlay(play:Playground,dt:number,m:Motion,blocked:boolean,walk:boolean,gap:number):boolean{
   if(panel||changing||!pet)return false
   mainPlay=play
+  play.explore=Motion.life
+  if(Motion.life&&boxes.length)play.others=petRects().slice(1)
   const previous=play.phase
   const active=play.tick(dt,boxes,track(),ground()/scale,sizeVP,x/scale,y/scale,walk,blocked,5,m.readyToAct())
   if(previous!==play.phase&&AppStorage.get<string>('manualDesk')==='auto'){

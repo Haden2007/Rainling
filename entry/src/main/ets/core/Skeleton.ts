@@ -260,6 +260,17 @@ export class Skeleton {
   play(slot:number,m:Motion,scene:Playground):number[][]{
     if(!rigged(slot)||!scene.phase)return []
     const phase=scene.phase,t=scene.progress(),wave=Math.sin(Math.PI*t)
+    if(scene.explore&&(slot===7||slot===8)){
+      if(phase==='peek'){
+        m.look(scene.faceRight?.92:-.92,.72)
+        return this.solve(slot,m,false)
+      }
+      if(phase==='glide'){
+        const pose=this.solve(slot,m,true)
+        for(const n of pose)n[2]+=(1-wave)*17
+        return pose
+      }
+    }
     if(phase==='balance'){
       const dir=m.direction,cycle=m.cycle,walking=m.walking
       m.direction=scene.faceRight?1:-1;m.cycle=scene.stride%1;m.walking=true
@@ -338,6 +349,34 @@ export class Skeleton {
     const opening=smile?.22+m.articulation()*1.12:m.speaking()?.24+m.articulation()*.84:1
     this.child(22,f[2],f[3],0,dx,dy+.043*nod*(neck-f[3]),opening)
   }
+  // An artist-authored foreshortened key has a single continuous skin. Only the
+  // first entry supplies ink. Neck, tresses, arms and knees supply bind matrices.
+  private folded(m:Motion,t:number,held:boolean):void{
+    const tide=this.slot===8,a=rigData[this.slot].drag
+    const seat=held?0:m.seat(),sway=held?m.sway():0
+    this.anchor=held?a[0]:tide?201:206
+    this.floor=held?a[1]:tide?393:392
+    this.scale=held?.845:.924-.097*seat
+    this.origin=209+(held?5*sway:0)
+    this.rootX=this.anchor;this.rootY=held?56:239
+    this.lean=held?.041*Math.sin(5.2*t)+.082*sway:.008*Math.sin(t*2)
+    const b=held?-25+4*Math.sin(6*t)+7*m.rise():-5+1.4*Math.sin(2*t)
+    const neck=held?(tide?198:193):tide?224:237
+    const center=held?(tide?229:225):tide?255:252
+    this.child(held?32:31,this.anchor,this.floor,0,0,b)
+    this.child(1,center,neck,held?-.053*sway:.021*Math.sin(t*2),0,b)
+    this.child(23,this.anchor-50,neck+22,this.spring-.046*sway,0,b)
+    for(let i=0;i<2;i++){
+      const side=2*i-1
+      const flap=held?.165*Math.sin(t*9+.4):.015*Math.sin(t*2)
+      this.child(25+i,held?a[3+2*i]:center+side*45,held?a[4+2*i]:neck+15,side*flap,0,b)
+    }
+    for(let i=0;i<2;i++){
+      const side=2*i-1
+      const kick=held?.135*Math.sin(t*9+i*.48):.017*Math.sin(t*2)
+      this.child(17+i,held?a[7+2*i]:center+side*26,held?a[8+2*i]:310,side*kick,0,b)
+    }
+  }
   private outfitHeld(t:number):void {
     const a=rigData[this.slot].drag
     this.anchor=a[0];this.floor=a[1];this.scale=Math.min(.88,356/(a[1]-a[2]))
@@ -358,7 +397,9 @@ export class Skeleton {
     const duo=slot===0||this.girl
     const t=m.clockSeconds(),pose=m.currentPose()
     this.dynamics(m,t,held)
-    if(held&&!duo)this.outfitHeld(t)
+    const painted=Motion.life&&(slot===7||slot===8)
+    if(painted&&(held||pose==='sit'))this.folded(m,t,held)
+    else if(held&&!duo)this.outfitHeld(t)
     else if(held)this.struggle(t)
     else if(duo&&m.partner&&m.hug>0)this.embrace(m,t)
     else if(duo&&m.partner)this.stand(m,t,pose)
@@ -372,6 +413,13 @@ export class Skeleton {
     }else if(!pose||pose==='nod'||pose==='tilt'||pose==='shake'||pose==='rest'){
       if(duo)this.stand(m,t,pose)
       else this.costumePose(m,t,pose)
+    }
+    if(painted&&!held&&m.landing()){
+      const squash=1-.071*m.landing()
+      for(const node of this.parts){
+        node[2]=415+(node[2]-415)*squash
+        node[5]*=squash
+      }
     }
     this.lastTilt=this.lean
     return this.parts

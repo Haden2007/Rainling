@@ -22,7 +22,7 @@ const context = vm.createContext({
   }},
   Date:class extends Date {static now(){return t}}
 })
-vm.runInContext(['Language.ts','Motion.ts','RigData.ts','Skeleton.ts','Playground.ts','Readers.ts','Protocol.ts','Arithmetic.ts','Device.ets','Friends.ts','MobileCast.ts','Choices.ets','Billing.ts','Meter.ets','ChatWindow.ts','Water.ts','Chat.ets'].map(js).join('\n'), context)
+vm.runInContext(['Language.ts','PetJournal.ts','Motion.ts','RigData.ts','Skeleton.ts','Playground.ts','Readers.ts','Protocol.ts','Arithmetic.ts','Device.ets','Friends.ts','MobileCast.ts','Choices.ets','Billing.ts','Meter.ets','ChatWindow.ts','Water.ts','Chat.ets'].map(js).join('\n'), context)
 {
   const wire=JSON.parse(context.waterBody(JSON.stringify({model:'gpt-6-luna',messages:[
     {role:'system',content:'persona'},{role:'user',content:'Hi'},{role:'assistant',content:'Hey'},

@@ -1,11 +1,20 @@
-param([string]$Studio = (Split-Path -Parent ${env:DevEco Studio}),[switch]$PublicOnly,[switch]$Duo)
+param([string]$Studio = (Split-Path -Parent ${env:DevEco Studio}),[switch]$PublicOnly,[switch]$Duo,[switch]$Pixel)
 $ErrorActionPreference = 'Stop'
 $env:DEVECO_SDK_HOME = Join-Path $Studio 'sdk'
 $env:JAVA_HOME = Join-Path $Studio 'jbr'
 $env:Path = "$Studio\tools\node;$Studio\tools\ohpm\bin;$env:JAVA_HOME\bin;$env:Path"
 $project=$PSScriptRoot
 $filename='Rainling-Harmony-Private.hap'
-if($Duo){
+if($Pixel){
+  & "$Studio\tools\node\node.exe" "$PSScriptRoot\tools\prepare-duo.mjs" --pixel
+  if($LASTEXITCODE){throw 'Pixel staging failed'}
+  $project=Join-Path $PSScriptRoot 'build/RainlingPixel'
+  $filename='Rainling-Pixel-Harmony-Private.hap'
+  if(!([IO.File]::ReadAllText("$project/build-profile.json5").Contains('signingConfigs'))){
+    & "$project\tools\devecocli.cmd" signature generate --product default
+    if($LASTEXITCODE){throw 'Pixel signing setup failed'}
+  }
+}elseif($Duo){
   & "$Studio\tools\node\node.exe" "$PSScriptRoot\tools\prepare-duo.mjs"
   if($LASTEXITCODE){throw 'Duo staging failed'}
   $project=Join-Path $PSScriptRoot 'build/RainlingDuo'

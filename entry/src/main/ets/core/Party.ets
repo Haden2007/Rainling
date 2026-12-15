@@ -1,3 +1,4 @@
+import { quiet } from './Meter'
 import { tr } from './Language'
 import { window } from '@kit.ArkUI'
 import { common } from '@kit.AbilityKit'
@@ -6,7 +7,6 @@ import { mobileMask } from './MobileCast'
 import { actorId } from './Choices'
 import { mingle } from './Chat'
 import { Motion } from './Motion'
-import { LOCAL } from './Protocol'
 
 let active:Party|undefined
 let serial:number=0
@@ -72,6 +72,7 @@ class Surface{
   }
 }
 export class Party{
+  private routeEpoch:number=-1
   appendPetRects(rects:number[][],side:number):void{
     const lead=actorId()
     for(const p of this.group.members){
@@ -128,13 +129,20 @@ export class Party{
   }
   tick(dt:number,m:Motion,blocked:boolean,walk:boolean,gap:number,scale:number,width:number,floor:number,side:number,x:number,y:number):boolean{
     const g=this.group,lead=actorId()
+    const epoch=AppStorage.get<number>('routeEpoch')||0
+    if(this.routeEpoch!==epoch){
+      this.routeEpoch=epoch
+      g.stop()
+      g.shared=[]
+      g.events=[]
+    }
     const mask=AppStorage.get<number>('mask')||0
     if(!mask&&!this.views.size&&!g.talking&&!this.ladder.length){m.together();return false}
     const paused=!!AppStorage.get<boolean>('expanded')||(!!AppStorage.get<boolean>('selecting')&&!!AppStorage.get<boolean>('front'))
     g.bones=AppStorage.get<boolean>('bones')===true
     g.uniform=AppStorage.get<number>('uniform')||0
     g.continuous=AppStorage.get<boolean>('continuous')===true
-    g.enabled=!paused&&AppStorage.get<boolean>('social')===true&&AppStorage.get<string>('provider')!==LOCAL
+    g.enabled=!paused&&!quiet()&&AppStorage.get<boolean>('social')===true&&AppStorage.get<boolean>('bothOnline')===true
     const share=AppStorage.get<boolean>('share')===true
     if(g.share!==share){g.stop();g.events=[];g.share=share}
     g.tick(Math.min(120,dt),lead,mask,width,floor,side,x,y,walk&&!paused,paused||blocked||!!AppStorage.get<boolean>('busy'),gap)

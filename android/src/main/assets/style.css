@@ -119,3 +119,31 @@ small{font-size:12px;color:var(--faint);line-height:1.65}
 .relayPicker small{flex:1 1 130px;color:var(--faint);font-size:12px}
 .relayPicker small:empty{display:none}
 .relayPicker button{color:var(--brand);background:#eeebff;padding:9px 14px}
+
+#journal{display:flex;justify-content:space-between;align-items:center;width:100%;border-radius:16px;color:var(--brand);background:var(--tint);padding:12px 15px}
+#journalMood{font-size:14px}
+#body .logCard{padding:16px;margin:12px 0;line-height:1.7;border-radius:18px;background:white;overflow-wrap:anywhere}
+#body .logCard strong{color:var(--brand)}
+#body .logHero{background:linear-gradient(125deg,var(--tint),white)}
+#body .logHero strong{font-size:20px}
+#body .logTabs button,#body .logSave{flex:1;margin:0;font-size:15px;height:42px}
+#body .logActive,#body .logSave{background:var(--brand);color:white}
+#body .logInput{width:100%;margin:6px 0 12px}
+#body .logWarn{color:#a03c5d}
+#body .logCard .line{margin:8px 0 0}
+
+body.launching{visibility:hidden}
+#carePanel button{background:var(--tint);margin:5px 4px 5px 0;padding:8px 10px;font-size:12px}
+#carePanel button.selected{background:var(--brand);color:white}
+#carePanel h3:first-child{border:0;padding-top:0;margin-top:0}
+#carePanel small{margin:5px 0}
+.modelRouting{background:white;padding:14px;border-radius:18px;margin:12px 0;display:grid;gap:9px}
+.modelRouting label{display:flex;align-items:center;justify-content:space-between;font-weight:bold}
+.modelRouting input[type=checkbox]{width:20px;height:20px;margin:0;accent-color:var(--brand)}
+.modelRouting small{line-height:1.55}
+.modelCards{display:grid;grid-template-columns:1fr 1fr;gap:7px}
+.modelCards:empty{display:none}
+.modelCards button{margin:0;background:#f3f1fa;border-radius:14px;min-width:0;padding:10px}
+.modelCards b,.modelCards span{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.modelCards span{margin-top:5px;font-size:12px}
+.modelCards button.selected{background:var(--brand);color:white}

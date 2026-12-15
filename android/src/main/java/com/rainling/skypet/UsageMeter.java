@@ -52,6 +52,23 @@ final class UsageMeter {
             if(!store.edit().putString(key,row.toString()).commit())problem=true;
         }catch(Exception ignored){problem=true;}
         Portal.all("billing","");
+        SharedPreferences options=ctx.getSharedPreferences("pet",0);
+        int cap=options.getInt("callLimit",0);
+        if(cap>0&&today(ctx)==cap){
+            Context app=ctx.getApplicationContext();
+            String msg=options.getBoolean("english",false)?"Daily API limit reached. Automatic chats paused.":"已达今日 API 调用预算，自动发言已暂停。";
+            new android.os.Handler(android.os.Looper.getMainLooper()).post(()->android.widget.Toast.makeText(app,msg,android.widget.Toast.LENGTH_LONG).show());
+        }
+    }
+    static synchronized long today(Context ctx){
+        long day=(System.currentTimeMillis()/3600000L+8)/24,total=0;
+        for(Object raw:ctx.getSharedPreferences(TABLE,0).getAll().values()){
+            try{
+                JSONObject row=new JSONObject((String)raw);
+                if((row.getLong("hour")+8)/24==day)total+=row.optLong("calls",0);
+            }catch(Exception ignored){problem=true;}
+        }
+        return total;
     }
     static synchronized String snapshot(Context ctx){
         JSONArray list=new JSONArray();

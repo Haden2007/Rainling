@@ -6,24 +6,27 @@ repositories { mavenCentral(); google() }
 apply plugin: 'com.android.application'
 
 // The optional two-mascot app must not touch either normal APK or its generated assets.
-def mascots = providers.gradleProperty('mascotsOnly').isPresent()
-if (mascots) layout.buildDirectory.set(layout.projectDirectory.dir('build/mascots'))
+def pixel = providers.gradleProperty('asukaPixel').isPresent()
+def mascots = pixel || providers.gradleProperty('mascotsOnly').isPresent()
+if (mascots) layout.buildDirectory.set(layout.projectDirectory.dir(pixel ? 'build/pixel' : 'build/mascots'))
 def dualKeys = providers.gradleProperty('embedWater').isPresent()
 def relayDir = layout.buildDirectory.dir('privateRelay')
 def mascotAssets = layout.buildDirectory.dir('generated/mascotAssets')
 def prepareMascots = tasks.register('prepareMascots', Exec) {
-    inputs.files('mascots.mjs','sync.mjs',fileTree('src/main/assets'),fileTree('../entry/src/main/ets/core'))
+    inputs.files(fileTree('../tools/animation/duo'),'mascots.mjs','sync.mjs',fileTree('src/main/assets'),fileTree('../entry/src/main/ets/core'),'../entry/src/main/ets/pages/Whale.ets')
     inputs.files(fileTree('../entry/src/main/resources/base/media') {
         include 'guest_7.webp','guest_8.webp','bones_7.png','bones_8.png','horizon.svg'
     })
+    if(pixel) inputs.files('../characters/asuka/pixel/edition.mjs','../characters/asuka/pixel/Trio.mjs','../characters/asuka/pixel/Rei.ts','../characters/asuka/profiles.mjs','../characters/asuka/research.json',fileTree('../characters/asuka/pixel/out') { include '*.webp' })
     outputs.dir(mascotAssets)
-    commandLine 'node', 'mascots.mjs', mascotAssets.get().asFile
+    commandLine 'node', 'mascots.mjs', mascotAssets.get().asFile, (pixel ? '--pixel' : '--duo')
 }
 if (mascots) tasks.matching { it.name == 'preBuild' }.configureEach { dependsOn prepareMascots }
 
 // Older source trees may still have the pre-atlas artwork in shared/.
 def retiredAssets = ['dragon.png','dragon_steps.png','whale.png','whale_steps.png','bookplate.png','guyue.png','amon.png']
-def mobileSlots = mascots ? [7,8] : [0,1,7,8,9,10,11]
+
+def mobileSlots = pixel ? [7,8,9,10,11] : mascots ? [7,8] : [0,1,7,8,9,10,11]
 (2..6).each { i -> retiredAssets.addAll(['bones_'+i+'.png','guest_'+i+'.webp']) }
 // Bound the bitmap decoded for the package preview and foreground notification.
 def iconDir = layout.buildDirectory.dir('generated/rainlingMipmap/res')
@@ -54,8 +57,9 @@ android {
         applicationId 'com.rainling.skypet'
         minSdk 30
         targetSdk 35
-        versionCode 20811
-        versionName '2.8.11'
+        versionCode (pixel ? 21100 : 20908)
+        versionName (pixel ? '2.11.0' : '2.9.8')
+        buildConfigField 'boolean', 'PIXEL', pixel.toString()
         buildConfigField 'boolean', 'MASCOTS_ONLY', mascots.toString()
         buildConfigField 'boolean', 'WATER_ENABLED', (!mascots || dualKeys).toString()
     }
@@ -64,16 +68,20 @@ android {
     buildTypes {
         debug { resValue 'string','app_title','Rainling' }
         release {
+            if(mascots){
+                applicationIdSuffix (pixel ? '.pixel.standard' : '.duo.standard')
+                buildConfigField 'boolean','WATER_ENABLED','true'
+            }
             debuggable false
             // Keep the signing identity for upgrades from the existing public APK.
             signingConfig signingConfigs.debug
-            resValue 'string','app_title','Rainling'
+            resValue 'string','app_title',(pixel ? 'Rainling Pixel' : 'Rainling')
         }
         personal {
             debuggable false
-            applicationIdSuffix (mascots ? '.duo' : '.personal')
+            applicationIdSuffix (pixel ? '.pixel' : mascots ? '.duo' : '.personal')
             signingConfig signingConfigs.debug
-            resValue 'string','app_title', (mascots ? 'Rainling' : 'Rainling 自用')
+            resValue 'string','app_title', (pixel ? 'Rainling Pixel 自用' : mascots ? 'Rainling' : 'Rainling 自用')
         }
     }
     sourceSets.personal.res.srcDir(layout.buildDirectory.dir('privateResources').get().asFile)
@@ -103,7 +111,7 @@ def sdkDir = androidComponents.sdkComponents.sdkDirectory
 def toolsVersion = android.buildToolsVersion
 def javaRunner = new File(System.getProperty('java.home'), 'bin/java')
 def runner = providers
-def packages = mascots ? [personal:'Private/Rainling-Duo-Private.apk'] :
+def packages = pixel ? [release:'Rainling-Pixel.apk',personal:'Private/Rainling-Pixel-Private.apk'] : mascots ? [release:'Rainling-Duo.apk',personal:'Private/Rainling-Duo-Private.apk'] :
     [release:'Rainling.apk',personal:'Private/Rainling-Private.apk']
 packages.each { kind,filename ->
   def latestApk = layout.projectDirectory.file('../dist/Android/'+filename).asFile
@@ -127,7 +135,7 @@ packages.each { kind,filename ->
                 }
                 def required = ['horizon.svg','logic.js','portrait.js','app.js','style.css','index.html']
                 if(!mascots) required.addAll(['faces21.png','suit_0.png','suit_1.png','suit_2.png'])
-                mobileSlots.each { i -> required.addAll(["bones_${i}.png","guest_${i}.webp"]) }
+                mobileSlots.each { i -> required.add("guest_${i}.webp"); if(!pixel || i<9) required.add("bones_${i}.png") }
                 required.each { name ->
                     if (!zip.getEntry('assets/'+name)) throw new GradleException('Missing asset in APK: '+name)
                 }

@@ -18,9 +18,10 @@ function mappedX(t:number[],x:number,y:number):number{
 function mappedY(t:number[],x:number,y:number):number{
   return t[3]*x+t[4]*y+t[5]
 }
-export function portraitVertices(torso:number[],face:number[],tips:number[],armL:number[],armR:number[]):number[]{
+export function portraitVertices(torso:number[],face:number[],tips:number[],armL:number[],armR:number[],limbs:number[][]=[]):number[]{
   const body=affine(torso),head=affine(face),detail=affine(tips),left=affine(armL),right=affine(armR)
   const points:number[]=[]
+  const feet=limbs.map((part:number[])=>affine(part))
   const neck=head[7],span=body[7]-neck
   for(let row=0;row<=meshRows;row++){
     const y=418*row/meshRows
@@ -38,6 +39,19 @@ export function portraitVertices(torso:number[],face:number[],tips:number[],armL
         const hair=ramp((Math.abs(x-head[6])-72)/48)*ramp((body[7]-y)/56)*.66
         tx+=hair*(mappedX(detail,x,y)-tx)
         ty+=hair*(mappedY(detail,x,y)-ty)
+      }
+      if(feet.length===2){
+        // Cross-fade the two ankles across the centre instead of switching
+        // transforms within one grid cell when the feet kick inward.
+        const mid=(feet[0][6]+feet[1][6])*.5
+        const rightShare=ramp((x-mid+40)/80)
+        const baseX=tx,baseY=ty
+        for(let i=0;i<2;i++){
+          const foot=feet[i]
+          const weight=(i===0?1-rightShare:rightShare)*ramp((y-foot[7]+18)/60)*ramp((90-Math.abs(x-foot[6]))/45)
+          tx+=weight*(mappedX(foot,x,y)-baseX)
+          ty+=weight*(mappedY(foot,x,y)-baseY)
+        }
       }
       points.push(mappedX(head,x,y)*(1-shoulder)+tx*shoulder,
         mappedY(head,x,y)*(1-shoulder)+ty*shoulder)

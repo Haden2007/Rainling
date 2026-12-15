@@ -5,6 +5,79 @@ export class Motion {
   // One minimum across walking, idle gestures and desktop routes on mobile.
   // Zero leaves desktop clients and standalone previews on their original pacing.
   static stillSeconds: number = 0
+  // Enabled by the two mobile mascot hosts only. Time and mood are sampled locally.
+  static life:boolean=false
+  static hour:number=12
+  static feelings:number[]=[0,0]
+  actor:number=0
+  private routine:number=-1
+  private choices:number=0
+  private sitLength:number=6800
+  private releaseAt:number=-1000
+  private pullX:number=0
+  private pullY:number=0
+  private pullAt:number=-500
+  private driftX:number=0
+  private driftY:number=0
+  private swing:number=0
+  private vertical:number=0
+  private swingRate:number=0
+  private verticalRate:number=0
+  private wasPulled:boolean=false
+  pull(x:number,y:number):void{
+    if(!Motion.life||!Number.isFinite(x)||!Number.isFinite(y))return
+    const dt=Math.max(12,this.phase-this.pullAt)
+    if(this.wasPulled&&dt<220){
+      this.driftX=Math.max(-1,Math.min(1,(x-this.pullX)*125/dt))
+      this.driftY=Math.max(-1,Math.min(1,(y-this.pullY)*125/dt))
+    }
+    this.pullAt=this.phase
+    this.pullX=x
+    this.pullY=y
+    this.wasPulled=true
+  }
+  sway():number{return this.swing}
+  rise():number{return this.vertical}
+  landing():number{
+    const p=Math.min(1,Math.max(0,(this.phase-this.releaseAt)/440))
+    return Math.sin(2*Math.PI*p)*(1-p)*(1-p)
+  }
+  seat():number{
+    if(this.pose!=='sit')return 0
+    const u=Math.min(1,Math.max(0,Math.min(this.pause,this.sitLength-this.pause)/540))
+    return u*u*(3-2*u)
+  }
+  private settle(dt:number):void{
+    if(this.phase-this.pullAt>85){this.driftX=0;this.driftY=0}
+    for(let s=dt;s>0;s-=10){
+      const h=Math.min(10,s)*.001
+      this.swingRate+=(125*(this.driftX-this.swing)-15*this.swingRate)*h
+      this.verticalRate+=(155*(this.driftY-this.vertical)-18*this.verticalRate)*h
+      this.swing+=h*this.swingRate
+      this.vertical+=h*this.verticalRate
+    }
+  }
+  private dailyAction():string{
+    const h=Motion.hour
+    const block=h<6||h>=23?0:h<10?1:h>=12&&h<14?2:h>=20?3:4
+    const changed=this.routine!==block
+    this.routine=block
+    const mood=Motion.feelings[this.actor]||0
+    if(changed){
+      if(block===0)return 'nap'
+      if(block===1)return 'stretch'
+      if(block===2||block===3)return 'sit'
+    }
+    const n=++this.choices
+    if(block===0)return n%3===0?'sit':'nap'
+    if(n%2===1)return ''
+    if(mood===4)return 'nap'
+    if(mood===2)return 'sit'
+    if(mood===1)return 'cheer'
+    if(mood===3)return 'tilt'
+    if(mood===5)return 'wave'
+    return (this.actor===1?['sit','wave','tilt','stretch']:['wave','sit','stretch','nod'])[Math.floor(n/2)%4]
+  }
   private quietMs: number = 0
   readyToAct(): boolean {
     return !Motion.stillSeconds || (!this.walking && !this.pose && this.quietMs >= Motion.stillSeconds * 1000)
@@ -103,7 +176,7 @@ export class Motion {
     this.walking = false
     this.sentence=''
     this.pose = action
-    this.pause = action === 'walk' ? 0 : action === 'rest' ? 4800 : action === 'nap' ? 3500 : 1950
+    this.pause = action === 'sit' ? this.sitLength : action === 'walk' ? 0 : action === 'rest' ? 4800 : action === 'nap' ? 3500 : 1950
     if (this.sleeping()) this.pause = Math.max(this.pause, Motion.minimumSleepMs)
     this.mood = 18000
     this.travelled = 0
@@ -113,6 +186,11 @@ export class Motion {
     this.quietMs = 0
     this.walking = false
     this.sentence=''
+    if(Motion.life&&this.wasPulled){
+      this.releaseAt=this.phase
+      this.wasPulled=false
+      this.driftX=0;this.driftY=0
+    }
     this.pause = 550
     this.pose = ''
     this.resting = false
@@ -142,6 +220,7 @@ export class Motion {
   tick(delta: number, track: number, side: number, roaming: boolean, custom: boolean, gapSeconds: number = 45): void {
     const dt = Math.max(0, Math.min(120, delta))
     this.phase += dt
+    if(Motion.life)this.settle(dt)
     this.blinkWait -= dt
     this.closed = Math.max(0, this.closed - dt)
     if (this.blinkWait <= 0) {
@@ -155,8 +234,15 @@ export class Motion {
     this.pause = Math.max(0, this.pause - dt)
     if (this.pause === 0) this.pose = ''
     const ready = this.readyToAct()
-    if (roaming && (!Motion.stillSeconds || this.walking)) this.mood -= dt
-    if (this.mood <= 0 && this.pause === 0 && ready && (!Motion.stillSeconds || roaming)) {
+    if(Motion.life&&ready&&roaming&&this.pause===0&&!this.walking&&track>3&&side>0){
+      const choice=this.dailyAction()
+      if(choice){
+        this.react(choice)
+        if(choice==='nap')this.pause=Math.max(this.pause,Motion.hour<6||Motion.hour>=23?45000:16000)
+      }
+    }
+    if (!Motion.life&&roaming && (!Motion.stillSeconds || this.walking)) this.mood -= dt
+    if (!Motion.life && this.mood <= 0 && this.pause === 0 && ready && (!Motion.stillSeconds || roaming)) {
       this.react(Math.random() < 0.5 ? 'nap' : Math.random() < 0.5 ? 'wave' : 'stretch')
       this.mood = 19000 + Math.random() * 18000
     }

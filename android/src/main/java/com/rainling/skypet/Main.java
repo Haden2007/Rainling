@@ -46,6 +46,32 @@ public class Main extends Activity {
         out.putBoolean("opening",opening);
         super.onSaveInstanceState(out);
     }
+    private android.speech.tts.TextToSpeech voice;
+    private int voiceSession;
+    private void silence(){
+        voiceSession++;
+        if(voice!=null){voice.stop();voice.shutdown();voice=null;}
+    }
+    void readAloud(String words,boolean english){
+        silence();
+        if(words.trim().isEmpty())return;
+        if(getPackageManager().queryIntentServices(new Intent(android.speech.tts.TextToSpeech.Engine.INTENT_ACTION_TTS_SERVICE),0).isEmpty()){
+            Toast.makeText(this,english?"Install an offline text-to-speech engine first":"系统没有朗读引擎，请先安装离线语音服务",Toast.LENGTH_LONG).show();
+            return;
+        }
+        int session=voiceSession;
+        voice=new android.speech.tts.TextToSpeech(this,status->new android.os.Handler(android.os.Looper.getMainLooper()).post(()->{
+            if(session!=voiceSession||voice==null)return;
+            try{
+                if(status==0&&voice.setLanguage(english?java.util.Locale.US:java.util.Locale.SIMPLIFIED_CHINESE)>=0){
+                    android.speech.tts.Voice chosen=voice.getVoice();
+                    if(chosen!=null&&!chosen.isNetworkConnectionRequired()&&voice.speak(words,android.speech.tts.TextToSpeech.QUEUE_FLUSH,null,"read")==0)return;
+                }
+            }catch(Exception ignored){}
+            silence();
+            android.widget.Toast.makeText(this,english?"Install an offline system voice first":"请先安装对应语言的离线语音包",android.widget.Toast.LENGTH_LONG).show();
+        }));
+    }
     int skinSlot;
     protected void onCreate(Bundle state) {
         super.onCreate(state);
@@ -67,6 +93,7 @@ public class Main extends Activity {
                 android.window.OnBackInvokedDispatcher.PRIORITY_DEFAULT, this::back);
         }
         frame.addView(ui.web);
+        if(state==null)showAssistant(getIntent());
         if(android.os.Build.VERSION.SDK_INT>=33 && !getSharedPreferences("pet",0).getBoolean("asked",false)){
             getSharedPreferences("pet",0).edit().putBoolean("asked",true).apply();
             askingNotifications=true;
@@ -75,6 +102,7 @@ public class Main extends Activity {
     }
     @Override public void onRequestPermissionsResult(int code,String[] permissions,int[] results){
         super.onRequestPermissionsResult(code,permissions,results);
+        if(SystemTasks.permission(code,results))return;
         if(code==4){
             askingNotifications=false;
             if(ui!=null&&ui.visible)showOnOpen();
@@ -86,7 +114,16 @@ public class Main extends Activity {
     }
     @Override protected void onNewIntent(Intent intent){
         super.onNewIntent(intent);
+        showAssistant(intent);
         if(BuildConfig.MASCOTS_ONLY&&Intent.ACTION_MAIN.equals(intent.getAction())&&!pending)opening=true;
+    }
+    private void showAssistant(Intent i){
+        if(!Intent.ACTION_ASSIST.equals(i.getAction()))return;
+        boolean en=ui.prefs.getBoolean("english",false);
+        new android.app.AlertDialog.Builder(this).setTitle("Rainling")
+            .setMessage(en?"Use system voice input for a clock, calendar or other command?":"使用系统语音输入日历、闹钟或其他指令？")
+            .setPositiveButton(en?"Speak":"说话",(d,w)->SystemTasks.assistant(this,ui,false))
+            .setNegativeButton(en?"Type":"打字",null).show();
     }
     private void showOnOpen(){
         if(!opening||askingNotifications||isFinishing()||isDestroyed())return;
@@ -129,7 +166,7 @@ public class Main extends Activity {
         }else showOnOpen();
         if(ui!=null){ui.visible=true;ui.event("sync","");}
     }
-    protected void onPause(){desktopAttempt++;if(ui!=null){ui.visible=false;ui.selecting(false);}super.onPause();}
+    protected void onPause(){silence();desktopAttempt++;if(ui!=null){ui.visible=false;ui.selecting(false);}super.onPause();}
     public void onBackPressed(){back();}
     private void back(){ui.web.evaluateJavascript("window.goBack && goBack()",r->{if(!"true".equals(r))moveTaskToBack(true);});}
     protected void onDestroy(){if(ui!=null)ui.dispose();super.onDestroy();}
@@ -140,6 +177,7 @@ public class Main extends Activity {
     }
     protected void onActivityResult(int request,int result,Intent data){
         super.onActivityResult(request,result,data);
+        SystemTasks.voiceResult(ui,request,result,data);
         if(request!=3||result!=RESULT_OK||data==null||data.getData()==null)return;
         File tmp=new File(getCacheDir(),"skin.tmp");
         try(InputStream in=getContentResolver().openInputStream(data.getData());FileOutputStream out=new FileOutputStream(tmp)){
@@ -150,6 +188,7 @@ public class Main extends Activity {
             if(opt.outWidth!=1536||(opt.outHeight!=1872&&opt.outHeight!=2288)||
                 !("image/png".equals(opt.outMimeType)||"image/webp".equals(opt.outMimeType)))throw new IOException();
             if(!tmp.renameTo(new File(getFilesDir(),"skin"+skinSlot)))throw new IOException();
+            getSharedPreferences("pet",0).edit().remove("hiddenSkin"+skinSlot).apply();
             Portal.all("skin","");
         }catch(Exception e){tmp.delete();Toast.makeText(this,ui.prefs.getBoolean("english",false)?"Choose a 1536×1872 or 1536×2288 PNG / WebP sprite sheet":"请选择 1536×1872 或 1536×2288 的 PNG / WebP 图集",Toast.LENGTH_LONG).show();}
     }

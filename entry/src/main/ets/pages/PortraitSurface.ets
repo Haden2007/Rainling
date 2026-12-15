@@ -6,6 +6,8 @@ import { meshColumns, meshRows, portraitVertices } from '../core/PortraitMesh'
 export class PortraitSurface {
   private open?:image.PixelMap
   private closed?:image.PixelMap
+  private seated?:image.PixelMap
+  private lifted?:image.PixelMap
   // ArkUI consumes drawImage asynchronously. Never clear the frame currently
   // being composited by the preview or overlay.
   private outputs:image.PixelMap[]=[]
@@ -21,6 +23,10 @@ export class PortraitSurface {
     for(const output of this.outputs)output.release().catch(()=>{})
     this.open=undefined
     this.closed=undefined
+    this.seated?.release().catch(()=>{})
+    this.lifted?.release().catch(()=>{})
+    this.seated=undefined
+    this.lifted=undefined
     this.outputs=[]
     this.failed=false
   }
@@ -38,7 +44,8 @@ export class PortraitSurface {
   paint(ctx:CanvasRenderingContext2D,atlas:ImageBitmap,parts:number[][],side:number):boolean {
     const head=parts.find((n:number[])=>n[0]===1||n[0]===2)
     if(!head)return false
-    const body=parts.find((n:number[])=>n[0]===0)
+    const key=parts.length===7&&(parts[0][0]===31||parts[0][0]===32)?parts[0][0]:0
+    const body=key?parts[0]:parts.find((n:number[])=>n[0]===0)
     const detail=parts.find((n:number[])=>n[0]===23)
     const left=parts.find((n:number[])=>n[0]===25)
     const right=parts.find((n:number[])=>n[0]===26)
@@ -46,10 +53,12 @@ export class PortraitSurface {
     if(!this.failed){
       try{
         const shut=head[0]===2
-        let surface=shut?this.closed:this.open
+        let surface=key===31?this.seated:key===32?this.lifted:shut?this.closed:this.open
         if(!surface){
-          surface=this.bind(atlas,parts,side)
-          if(shut)this.closed=surface
+          surface=this.bind(atlas,key?[body]:parts,side)
+          if(key===31)this.seated=surface
+          else if(key===32)this.lifted=surface
+          else if(shut)this.closed=surface
           else this.open=surface
         }
         const index=this.next
@@ -66,7 +75,7 @@ export class PortraitSurface {
         const canvas=this.canvases[index]
         canvas.clear(0)
         canvas.drawPixelMapMesh(surface,meshColumns,meshRows,
-          portraitVertices(body,head,detail,left,right),0,null,0)
+          portraitVertices(body,head,detail,left,right,key?parts.slice(5):[]),0,null,0)
         ctx.drawImage(this.outputs[index],0,0,418,418)
         this.next=(index+1)%3
         return true
@@ -80,7 +89,8 @@ export class PortraitSurface {
     ctx.translate(head[1],head[2])
     ctx.rotate(head[3])
     ctx.scale(head[4],head[5])
-    for(const node of parts){
+    const ink=key?[body]:parts
+    for(const node of ink){
       const i=node[0]
       if(i===21||i===22)continue
       ctx.drawImage(atlas,(i%5)*d,Math.floor(i/5)*d,d,d,-head[6],-head[7],418,418)

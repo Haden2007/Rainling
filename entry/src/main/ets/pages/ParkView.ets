@@ -34,6 +34,7 @@ export struct ParkView {
   }
   aboutToAppear():void{
     this.d=new ParkPreview(this.route)
+    this.d.play.explore=Motion.life
     this.last=Date.now()
     this.update()
     this.timer=setInterval(()=>this.update(),33)

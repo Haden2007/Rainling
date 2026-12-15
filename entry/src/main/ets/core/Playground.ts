@@ -58,6 +58,9 @@ export class Playground {
   angle:number=0
   phase:string=''
   acrobatics:boolean=false
+  explore:boolean=false
+  others:number[][]=[]
+  private destination:number=0
   route:number=0
   stride:number=0
   handY:number=0
@@ -107,12 +110,13 @@ export class Playground {
   private choose(list:number[][]):void {
     const s=this.size
     const src=this.x+s*.5
-    const sorted=list.slice().sort((a:number[],b:number[]) =>
+    const open=this.explore?list.filter((a:number[])=>this.clearance(this.left(a),this.top(a),this.others)<.04):[]
+    const sorted=(open.length?open:list).slice().sort((a:number[],b:number[]) =>
       Math.hypot(center(a)-src,a[3]-this.y-s)-Math.hypot(center(b)-src,b[3]-this.y-s))
     const near=sorted.filter((a:number[])=>center(a)!==this.previous && !this.high(a))
     this.first=near.length?near[Math.floor(Math.random()*Math.min(2,near.length))]:sorted[0]
     this.previous=center(this.first)
-    const choices=list.filter((a:number[])=>a!==this.first &&
+    const choices=(open.length?open:list).filter((a:number[])=>a!==this.first &&
       Math.abs(this.top(a)-this.top(this.first))<=s*1.95 &&
       Math.abs(this.left(a)-this.left(this.first))+Math.abs(this.top(a)-this.top(this.first))>s*.34)
     choices.sort((a:number[],b:number[])=>Math.hypot(center(a)-center(this.first),a[1]-this.first[1])-
@@ -149,7 +153,40 @@ export class Playground {
     this.handY=.38
     this.footY=this.handY+spacing*2
   }
+  // Pick a free patch on the original walking line. Moving pets are soft
+  // obstacles, never icon anchors. Prefer a short glide through open gaps.
+  private clearance(x:number,y:number,list:number[][]):number{
+    let score=0
+    const s=this.size
+    for(const r of list){
+      const overlapX=Math.min(r[2],x+.83*s)-Math.max(r[0],x+.17*s)
+      const overlapY=Math.min(r[3],y+.94*s)-Math.max(r[1],y+.1*s)
+      if(overlapX>0&&overlapY>0)score+=overlapX*overlapY/(s*s)
+    }
+    return score
+  }
+  private edgeReturn():boolean{
+    const s=this.size,drop=this.base-this.y
+    if(!this.explore||!this.acrobatics||drop<s*.62||this.stunt===1)return false
+    let best=100,target=this.x
+    for(const factor of [1.7,-1.7,1,-1,2.4,-2.4,.58,-.58]){
+      const candidate=clamp(this.x+s*factor,this.bound)
+      if(Math.abs(candidate-this.x)<s*.42)continue
+      let cost=0
+      for(let j=1;j<=8;j++){
+        const t=j/8,x=this.x+(candidate-this.x)*ease(t),y=this.y+drop*t*t
+        cost+=this.clearance(x,y,this.scene)*(j===8?5:1)+this.clearance(x,y,this.others)*10
+      }
+      if(cost<best){target=candidate;best=cost}
+    }
+    if(target===this.x)return false
+    this.destination=target
+    this.faceRight=target>this.x
+    this.begin('glide',Math.min(2450,850+580*Math.sqrt(drop/s)))
+    return true
+  }
   private fall():void {
+    if(this.edgeReturn())return
     this.sign=this.x<this.bound*.5?1:-1
     this.begin('slide',450+Math.sqrt(Math.abs(this.y-this.base)/this.size)*280)
   }
@@ -224,10 +261,32 @@ export class Playground {
         this.frame=56+Math.floor(t*7)
         if(t>=1)this.begin('perch',1730)
         break
+      case 'peek': {
+        const sign=this.ox>width*.5?-1:1
+        this.faceRight=sign>0
+        const lean=wave*wave
+        this.x=this.ox+sign*Math.min(s*.26,sign>0?width-this.ox:this.ox)*lean
+        this.y=this.oy+s*.044*lean
+        this.angle=sign*8*lean
+        this.frame=t>.47&&t<.56?7:0
+        if(t>=1)this.begin('perch',610)
+        break
+      }
+      case 'glide':
+        this.x=this.ox+(this.destination-this.ox)*u
+        this.y=this.oy+(this.base-this.oy)*t*t
+        this.angle=(this.faceRight?1:-1)*wave*(7-10*t)
+        this.frame=64+Math.floor(t*8)%8
+        if(t>=1)this.begin('recover',520)
+        break
       case 'perch':
         this.frame=this.high(f)?64+Math.floor(t*7):t>.78?7:0
         if(grip)this.y=target+s*.274*ease(clamp(Math.min(t,1-t)*6,1))
         if(t>=1){
+          if(this.explore&&this.acrobatics&&!this.high(f)&&this.duration>1000){
+            this.begin('peek',1370)
+            break
+          }
           this.faceRight=this.left(n)>=this.x
           const dist=Math.hypot(this.left(n)-this.x,this.top(n)-this.y)
           if(this.bridge)this.begin('balance',Math.min(4500,1000+dist/s*1320))

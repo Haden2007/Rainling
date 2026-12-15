@@ -2,13 +2,19 @@ import { tr } from './Language'
 import { common, Want, wantConstant } from '@kit.AbilityKit'
 import { batteryInfo, BusinessError, emitter } from '@kit.BasicServicesKit'
 import { askLuna, online } from './Luna'
-import { stepTitle } from './Protocol'
+import { runSystemTask } from './SystemTasks'
+import { DeskTask, stepTitle } from './Protocol'
 import { calculate, formulaText } from './Arithmetic'
 import { refreshPanel } from './Roam'
 
 let host: common.UIAbilityContext | undefined = undefined
 export function bindDevice(context?: common.UIAbilityContext): void {
   host = context
+}
+
+export async function scheduleTask(task:DeskTask,valid:()=>boolean):Promise<string>{
+  if(!host)return '请先打开 Rainling。'
+  return runSystemTask(host,task,valid)
 }
 
 function scroll(direction: string): Promise<boolean> {
@@ -66,8 +72,13 @@ export async function runDevice(steps: string[], valid: () => boolean): Promise<
   }
   const done: string[] = []
   const fromPet = AppStorage.get<boolean>('fromPet') === true
-  for (const step of steps) {
-    if (!valid()) break
+    for (const step of steps) {
+      if (!valid()) break
+      if(steps.length>1){
+        AppStorage.setOrCreate('speech',String(done.length+1)+' / '+steps.length+'  '+tr(stepTitle(step),AppStorage.get<boolean>('english')===true))
+        await new Promise<void>((resolve)=>{setTimeout(()=>resolve(),600)})
+        if(!valid())break
+      }
     if (step === 'battery') {
       try {
         const percent = batteryInfo.batterySOC

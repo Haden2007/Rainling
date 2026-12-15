@@ -16,6 +16,7 @@ public final class Water555Check {
         expect(Water555.enabled("com.rainling.skypet"));
         expect(Water555.enabled("com.rainling.skypet.personal"));
         expect(Water555.enabled("com.rainling.skypet.duo"));
+        expect(Water555.enabled("com.rainling.skypet.duo.standard"));
         expect(!Water555.enabled("com.rainling.skypet.other"));
         expect(!Water555.validModel("cgk_v1_"+"1234567890123456"));
         expect(Water555.token("Bearer sample-credential").equals("sample-credential"));

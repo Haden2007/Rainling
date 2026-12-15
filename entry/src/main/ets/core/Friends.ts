@@ -138,15 +138,18 @@ export class Gathering {
   private maxTurns: number = 2
   private key: number = 0
   private waiting: number = 0
+  private waitLimit:number=35000
   private startWith: number = 0
   private replyAction: string = ''
   english:boolean=false
   bones:boolean=false
   uniform:number=0
-  body(provider:string,model:string,taste:string):string{
+  firstLine():boolean{return this.turn===0}
+  body(provider:string,model:string,taste:string,familiar:string=''):string{
+    this.waitLimit=provider==='Water555'?68000:35000
     this.request=false
-    if(!this.words.length)this.story=encounter(this.who,this.other,this.shared.join(' '))
-    return sceneBody(provider,model,this.who,this.other,this.words,taste,this.share?background(this.shared):'',this.story,this.english,this.bones&&rigged(costume(this.who,this.uniform)),!!this.pair&&this.key===29)
+    if(!this.words.length)this.story=encounter(this.who,this.other,this.share?this.shared.join(' '):'')
+    return sceneBody(provider,model,this.who,this.other,this.words,taste,familiar+(this.share?background(this.shared):''),this.story,this.english,this.bones&&rigged(costume(this.who,this.uniform)),!!this.pair&&this.key===29)
   }
   answer(token:number,text:string):void{
     if(!this.talking||this.ticket!==token||!this.pending)return
@@ -154,6 +157,11 @@ export class Gathering {
     const msg=cleanSpeech(rigText(text)).trim().replace(/^[^：:。！？]{1,8}[：:]\s*/,'').replace(/^[“「]|[”」]$/g,'').split('\n')[0].trim().slice(0,this.english?160:55)
     if(!msg){this.stop();return}
     this.words.push(msg)
+    if(Motion.life){
+      const listener=this.find(this.other)
+      if(listener&&this.other!==this.lead)listener.motion.autoReact(this.turn===0?'tilt':'nod')
+      else if(this.other===this.lead)this.replyAction=this.turn===0?'tilt':'nod'
+    }
     if(this.share)this.events=remember(this.events,names[this.who],msg)
     this.speaker=this.who
     this.line=msg
@@ -174,9 +182,18 @@ export class Gathering {
   private pairWidth:number=0
   private pairSide:number=0
   private pairFloor:number=0
+  private followPartner(m:Motion,id:number):void{
+    if(!Motion.life||!this.talking||!this.involved(id))return
+    const self=this.find(id),mate=this.find(id===this.first?this.second:this.first)
+    if(!self||!mate||self.held||self.down)return
+    const dx=(mate.x-self.x)/Math.max(1,this.side)
+    const dy=(mate.y-self.y)/Math.max(1,this.side)
+    m.look(Math.max(-1,Math.min(1,dx)),Math.max(-1,Math.min(1,dy)))
+  }
   private speech:string=''
   paired(id:number):boolean {return !!this.pair&&(id===2||id===9)}
   drive(m:Motion):boolean {
+    this.followPartner(m,this.lead)
     if(this.action){m.autoReact(this.action);m.say(this.speech)}
     this.speech=''
     const main=this.find(this.lead)
@@ -260,6 +277,7 @@ export class Gathering {
     const p=this.find(id)
     if(!p)return
     if(kind==='down'){
+      if(Motion.life)p.motion.look(dx/Math.max(1,this.side),dy/Math.max(1,this.side))
       if(this.paired(id))this.releasePair()
       p.down=true
       p.anchorX=p.x
@@ -268,6 +286,7 @@ export class Gathering {
     }else if(kind==='hold'||kind==='drag'){
       p.play.release()
       p.held=true
+      p.motion.pull(dx/Math.max(1,this.side),dy/Math.max(1,this.side))
       p.x=this.clamp(p.anchorX+dx,this.width)
       p.y=this.clamp(p.anchorY+dy,this.floor)
     }else if(kind==='up'){
@@ -295,7 +314,7 @@ export class Gathering {
     const key=this.first*10+this.second
     this.key=key
     this.words=[]
-    this.shared=this.events.slice()
+    this.shared=this.share?this.events.slice():[]
     this.startWith=Math.random()<.5?this.first:this.second
     if(this.dropped<0)this.autoCount++
     this.nextAuto=this.age+90000
@@ -402,7 +421,7 @@ export class Gathering {
       this.left-=dt
       if(this.pending){
         this.waiting+=dt
-        if(this.waiting>35000)this.stop()
+        if(this.waiting>this.waitLimit)this.stop()
       }else if(this.left<=0){
         this.turn++
         if(this.turn>=this.maxTurns)this.stop()
@@ -422,10 +441,15 @@ export class Gathering {
     for(const p of this.members){
       if(p.id===lead)continue
       const m=p.motion
+      m.actor=p.id
+      this.followPartner(m,p.id)
       if(this.paired(p.id)){m.tick(dt,width,side,false,false,gap);p.frame=m.guestFrame(false);continue}
       if(!m.walking && m.readyToAct() && Math.random()<.0018)m.direction=Math.random()<.5?-1:1
       m.x=p.x/Math.max(1,width)
       p.play.acrobatics=this.bones
+      p.play.explore=Motion.life
+      if(Motion.life&&this.desks.length)p.play.others=this.members.filter((q:Friend)=>q.id!==p.id)
+        .map((q:Friend)=>[q.x,q.y,q.x+side,q.y+side])
       if(!p.held && !m.sleeping() && p.play.tick(dt,this.desks,width,floor,side,p.x,p.y,walking,
           p.down||this.involved(p.id)||blocked,Motion.stillSeconds?5:gap,m.readyToAct())){
         m.tick(dt,width,side,false,false,gap)

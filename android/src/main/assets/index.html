@@ -7,7 +7,7 @@
 <link rel="stylesheet" href="style.css">
 <title>Rainling</title>
 </head>
-<body>
+<body class="launching">
 <main id="home">
 <header><div><h1>Rainling</h1><small id="service"></small></div><button data-act="device">设备</button><button data-act="prefs">设置</button></header>
 <div id="sky">
@@ -20,6 +20,7 @@
 <div class="line" id="topics"><button id="ask" data-act="ask"></button><button data-act="next">换个问题</button></div>
 <div class="line" id="pace"><label>自动散步<input type="checkbox" id="walk"></label><button data-act="gap" id="seconds"></button></div>
 <div class="line"><label>桌面互动<input type="checkbox" id="play"></label><small id="playInfo"></small></div>
+<button id="journal" data-act="journal"><strong id="journalLabel">陪伴手记</strong><span id="journalMood"></span></button>
 <div class="line" id="automatic"><label>AI 主动陪伴<input type="checkbox" id="idle"></label><small id="calls"></small></div>
 <button id="start" data-act="toggle" class="primary"></button>
 <small id="hint">单击互动，双击聊天，长按拖动。点对话框外侧收起。</small>

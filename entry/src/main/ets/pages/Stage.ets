@@ -6,7 +6,9 @@ import { Playground } from '../core/Playground'
 import { SwingSeat } from './SwingSeat'
 import { updatePlay, updateGroup, dropLead, track, progress, step } from '../core/Roam'
 import { Motion } from '../core/Motion'
-import { greet } from '../core/Chat'
+import { mobileMask } from '../core/MobileCast'
+import { journalOf } from '../core/Choices'
+import { greet, stopRequest } from '../core/Chat'
 
 @Component
 export struct Stage {
@@ -19,7 +21,8 @@ export struct Stage {
   @Prop @Watch('trackLook') gaze:string=''
   private trackLook():void{
     const xy=this.gaze.split(',')
-    this.motion.look(Number(xy[0]),Number(xy[1]))
+    if(this.dragging&&xy.length>=5)this.motion.pull(Number(xy[3]),Number(xy[4]))
+    else this.motion.look(Number(xy[0]),Number(xy[1]))
   }
   @Prop roaming: boolean = false
   @Prop previewSize: boolean = false
@@ -60,7 +63,9 @@ export struct Stage {
   @State trackWidth: number = 0
   private motion: Motion = new Motion()
   private timer: number = -1
+  @StorageLink('saver') @Watch('sync') saver:boolean=false
   private last: number = 0
+  private nextRhythm:number=0
 
   private respond(): void {
     const action = AppStorage.get<string>('action') || 'wave'
@@ -72,6 +77,15 @@ export struct Stage {
 
   private update(): void {
     const now = Date.now()
+    if(mobileMask===3){
+      Motion.life=true
+      this.motion.actor=this.whale?1:0
+      if(now>=this.nextRhythm){
+        this.nextRhythm=now+10000
+        Motion.hour=new Date(now).getHours()
+        Motion.feelings=[journalOf(0).mood(now),journalOf(1).mood(now)]
+      }
+    }
     const distance = this.roaming ? track() : Math.max(0, this.trackWidth - this.side)
     if (this.roaming && (this.dragging || this.expanded || this.pressed)) this.motion.x = progress()
     if (this.roaming) {
@@ -113,7 +127,7 @@ export struct Stage {
     if (this.live) {
       this.last = Date.now()
       this.update()
-      this.timer = setInterval(() => this.update(), this.bones&&rigged(this.rigSlot())?(this.roaming?33:17):50)
+      this.timer = setInterval(() => this.update(), this.saver?84:this.bones&&rigged(this.rigSlot())?(this.roaming?33:17):50)
     }
   }
 
@@ -196,11 +210,10 @@ export struct Composer {
           if (this.small) this.draft = value
         }).enterKeyType(EnterKeyType.Send)
         .onSubmit(() => this.submit())
-      Button('↑').fontSize(this.small ? 21 : 24).fontColor(Color.White)
+      Button(this.busy?'■':'↑').fontSize(this.small ? 21 : 24).fontColor(Color.White)
         .width(this.small ? 40 : 44).height(this.small ? 40 : 44).padding(0)
-        .backgroundColor('#6852B7').enabled(!this.busy && this.text.trim().length > 0)
-        .onClick(() => this.submit()).accessibilityText(tr('发送',this.english))
+        .backgroundColor('#6852B7').enabled(this.busy || this.text.trim().length > 0)
+        .onClick(() => {if(this.busy)stopRequest();else this.submit()}).accessibilityText(this.busy?(this.english?'Stop':'停止'):tr('发送',this.english))
     }.width('100%')
   }
 }
-

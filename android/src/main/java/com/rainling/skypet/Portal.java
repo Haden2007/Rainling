@@ -15,7 +15,8 @@ import org.json.*;
 
 final class Portal {
     // Leave IDs stable across upgrades. 0/1 mascots, 2/3/9 novel characters.
-    private static final int MOBILE_MASK=BuildConfig.MASCOTS_ONLY?3:(1<<0)|(1<<1)|(1<<2)|(1<<3)|(1<<9);
+    private static final int ROUTES=BuildConfig.PIXEL?5:2;
+    private static final int MOBILE_MASK=BuildConfig.PIXEL?31:BuildConfig.MASCOTS_ONLY?3:(1<<0)|(1<<1)|(1<<2)|(1<<3)|(1<<9);
     private static boolean available(int id){
         return id>=0 && id<10 && (MOBILE_MASK&(1<<id))!=0;
     }
@@ -39,9 +40,9 @@ final class Portal {
         this.chatOnly=chatOnly;
         context=c;activity=a;pet=p;
         prefs=c.getSharedPreferences("pet",0);
-        int previous=prefs.getInt("role",0),role=available(previous)?previous:0;
+        int previous=prefs.getInt("role",BuildConfig.PIXEL?2:0),role=available(previous)?previous:0;
         int mask=prefs.getInt("mask",0),kept=mask&MOBILE_MASK&~(1<<role);
-        if(previous!=role||mask!=kept)prefs.edit().putInt("role",role).putInt("mask",kept).apply();
+        if(!prefs.contains("role")||previous!=role||mask!=kept)prefs.edit().putInt("role",role).putInt("mask",kept).apply();
         web=new WebView(c);
         web.setBackgroundColor(p==null?Color.rgb(247,246,252):Color.TRANSPARENT);
         web.setVerticalScrollBarEnabled(false);
@@ -82,7 +83,17 @@ final class Portal {
         web.addJavascriptInterface(this,"Phone");
         web.loadUrl(BASE+"index.html");
     }
+    @JavascriptInterface public void scheduleTask(String json,int gen){
+        if(json!=null&&json.length()<2048&&validRequest(gen))main.post(()->SystemTasks.handle(this,gen,json));
+    }
+    @JavascriptInterface public void releaseTask(int gen){
+        synchronized(Portal.class){if(validRequest(gen)){busy=false;all("sync","");}}
+    }
+    @JavascriptInterface public void assist(boolean role){
+        main.post(()->{if(!dead&&visible&&activity!=null)SystemTasks.assistant(activity,this,role);});
+    }
     void dispose(){
+        SystemTasks.detach(this);
         dead=true;clients.remove(this);web.removeJavascriptInterface("Phone");web.destroy();
     }
     void event(String name,String data){
@@ -115,6 +126,35 @@ final class Portal {
         },"rainling-models").start();
         return true;
     }
+    private boolean separate(){
+        return BuildConfig.MASCOTS_ONLY&&prefs.getBoolean("perPet",false);
+    }
+    private String suffix(int id){
+        return separate()&&id>=0&&id<ROUTES&&prefs.contains("provider"+id)?String.valueOf(id):"";
+    }
+    private String serviceFor(int id){
+        String vendor=prefs.getString("provider"+suffix(id),"离线");
+        if("Luna".equals(vendor))return vendor;
+        if(!("DeepSeek".equals(vendor)||"OpenAI".equals(vendor)||Water555.NAME.equals(vendor)&&water()))return "离线";
+        return prefs.contains(vendor)?vendor:"离线";
+    }
+    private String modelFor(int id){
+        return "离线".equals(serviceFor(id))?"":prefs.getString("model"+suffix(id),"");
+    }
+    private void resetModels(){
+        generation++;memory="{}";busy=false;active=System.currentTimeMillis();all("modelsChanged","");
+    }
+    @JavascriptInterface public boolean splitModels(boolean enable){
+        if(activity==null||!BuildConfig.MASCOTS_ONLY)return false;
+        if(enable==separate())return true;
+        SharedPreferences.Editor edit=prefs.edit().putBoolean("perPet",enable);
+        if(enable)for(int i=0;i<ROUTES;i++)if(!prefs.contains("provider"+i)){
+            edit.putString("provider"+i,serviceFor(-1)).putString("model"+i,modelFor(-1));
+        }
+        if(!edit.commit())return false;
+        resetModels();
+        return true;
+    }
     @JavascriptInterface public String state(){
         try{
             JSONObject o=new JSONObject();
@@ -122,6 +162,12 @@ final class Portal {
                 .put("waterModel",prefs.getString("waterModel",Water555.DEFAULT));
             JSONArray tastes=new JSONArray();
             for(int i=0;i<10;i++)tastes.put(prefs.getString("taste"+i,""));
+            int actor=prefs.getInt("role",0);
+            JSONArray pairs=new JSONArray();
+            for(int id=0;id<ROUTES;id++)pairs.put(new JSONObject().put("provider",serviceFor(id)).put("model",modelFor(id)));
+            o.put("duoRoutes",BuildConfig.MASCOTS_ONLY).put("perPet",separate()).put("routes",pairs);
+            o.put("quietUntil",prefs.getLong("quietUntil",0)).put("saver",prefs.getBoolean("saver",false))
+                .put("callLimit",prefs.getInt("callLimit",0)).put("hasSkin",new File(context.getFilesDir(),"skin"+actor).isFile());
             o.put("bones",prefs.getBoolean("bones",true));
             o.put("english",prefs.getBoolean("english",false));
             if(BuildConfig.MASCOTS_ONLY)o.put("showOnOpen",prefs.getBoolean("showOnOpen",true));
@@ -131,13 +177,56 @@ final class Portal {
              .put("share",prefs.getBoolean("share",true)).put("mask",prefs.getInt("mask",0));
             o.put("uniform",prefs.getInt("uniform",0)).put("role",prefs.getInt("role",0)).put("size",prefs.getInt("size",100)).put("gap",prefs.getString("stillSeconds",String.valueOf(prefs.getInt("gap",60))))
              .put("walk",prefs.getBoolean("walk",true)).put("auto",prefs.getBoolean("auto",false))
-             .put("provider",prefs.getString("provider","离线")).put("model",prefs.getString("model",""))
+             .put("provider",serviceFor(actor)).put("model",modelFor(actor))
              .put("deep",prefs.contains("DeepSeek")).put("open",prefs.contains("OpenAI"))
              .put("float",Companion.live!=null).put("nav",Navigation.connected!=null).put("busy",busy)
-             .put("skin",new File(context.getFilesDir(),"skin"+prefs.getInt("role",0)).isFile())
+             .put("skin",!prefs.getBoolean("hiddenSkin"+actor,false)&&new File(context.getFilesDir(),"skin"+prefs.getInt("role",0)).isFile())
              .put("generation",generation).put("mem",new JSONObject(memory));
             return o.toString();
         }catch(Exception ex){return "{}";}
+    }
+    @JavascriptInterface public String localCopy(){
+        return activity==null?"":prefs.getString("duoCopy","");
+    }
+    @JavascriptInterface public boolean keepCopy(String data){
+        return activity!=null&&data!=null&&data.length()<=(BuildConfig.PIXEL?60000:40000)&&prefs.edit().putString("duoCopy",data).commit();
+    }
+    @JavascriptInterface public boolean restoreCast(String snapshot){
+        if(!BuildConfig.PIXEL||activity==null||busy||snapshot==null||snapshot.length()>60000)return false;
+        try{
+            JSONObject data=new JSONObject(snapshot);
+            JSONArray books=data.getJSONArray("books"), styles=data.getJSONArray("styles");
+            int count=books.length();
+            if((count!=2&&count!=3&&count!=5)||styles.length()!=count||data.getInt("version")!=1)return false;
+            SharedPreferences.Editor edit=prefs.edit();
+            for(int i=0;i<count;i++){
+                String book=books.getString(i),taste=styles.getString(i);
+                if(book.length()>8000||taste.length()>80)return false;
+                edit.putString("journal"+i,book).putString("taste"+i,taste);
+            }
+            boolean saved=edit.commit();
+            if(saved)all("sync","");
+            return saved;
+        }catch(JSONException invalid){return false;}
+    }
+    @JavascriptInterface public boolean restoreCopy(String first,String second,String a,String b){
+        if(activity==null||busy||first==null||second==null||a==null||b==null||first.length()>8000||second.length()>8000||a.length()>80||b.length()>80)return false;
+        boolean saved=prefs.edit().putString("journal0",first).putString("journal1",second)
+            .putString("taste0",a).putString("taste1",b).commit();
+        all("sync","");
+        return saved;
+    }
+    @JavascriptInterface public void readAloud(String words){
+        if(activity==null||words==null||words.length()>2000)return;
+        main.post(()->{if(!dead&&visible)activity.readAloud(words,prefs.getBoolean("english",false));});
+    }
+    @JavascriptInterface public String journal(int id){
+        return available(id)?prefs.getString("journal"+id,""):"";
+    }
+    @JavascriptInterface public void saveJournal(int id,String data){
+        if(!available(id)||data==null||data.length()>8000)return;
+        prefs.edit().putString("journal"+id,data).apply();
+        main.post(()->all("sync",""));
     }
     @JavascriptInterface public void stillTime(String seconds){
         if(seconds==null||!seconds.matches("[1-9][0-9]*"))return;
@@ -147,6 +236,10 @@ final class Portal {
     @JavascriptInterface public void change(String key,int value){
         SharedPreferences.Editor edit=prefs.edit();
         switch(key){
+            case "saver":edit.putBoolean(key,value!=0);break;
+            case "quietUntil":if(value!=0&&value!=25&&value!=50)return;edit.putLong(key,value==0?0:System.currentTimeMillis()+60000L*value);break;
+            case "callLimit":if(value!=0&&value!=10&&value!=30&&value!=100)return;edit.putInt(key,value);break;
+            case "hideSkin":edit.putBoolean("hiddenSkin"+prefs.getInt("role",0),value!=0);break;
             case "mask": edit.putInt(key,value&MOBILE_MASK&~(1<<prefs.getInt("role",0)));break;
             case "idle": case "showOnOpen": case "bones": case "english": case "continuous": case "social": case "share":edit.putBoolean(key,value!=0);break;
             case "role": if(!available(value))return;
@@ -169,6 +262,10 @@ final class Portal {
         });
     }
     @JavascriptInterface public String configure(String service,String model,String token){
+        return configurePet(-1,service,model,token);
+    }
+    @JavascriptInterface public String configurePet(int id,String service,String model,String token){
+        if(id< -1||id>=ROUTES||separate()!=(id>=0))return "请重新打开设置";
         if(activity==null)return "请在首页配置";
         try{
             boolean relay=Water555.NAME.equals(service)&&water();
@@ -179,22 +276,24 @@ final class Portal {
                 if(!token.isEmpty())token=Water555.token(token);
             }
             if(service.equals("DeepSeek")||service.equals("OpenAI")||relay){
-                if(model.trim().isEmpty())return "请填写模型名称";
+                if(!Water555.validModel(model.trim()))return "请填写模型名称";
                 if(!token.isEmpty())Vault.save(prefs,service,token);
                 if(!prefs.contains(service))return "请先输入 API Key";
                 Vault.load(prefs,service);
             }else if(!service.equals("离线")&&!service.equals("Luna"))return "不支持的服务";
-            SharedPreferences.Editor choice=prefs.edit().putString("provider",service).putString("model",model.trim());
+            String slot=id<0?"":String.valueOf(id);
+            SharedPreferences.Editor choice=prefs.edit().putString("provider"+slot,service).putString("model"+slot,model.trim());
             if(relay)choice.putString("waterModel",model);
-            choice.apply();
-            generation++;memory="{}";busy=false;all("sync","");return "";
+            if(!choice.commit())return "设置保存失败";
+            resetModels();return "";
         }catch(Exception ex){return "密钥保存失败，请重新输入";}
     }
     @JavascriptInterface public void removeKey(String service){
         if(activity==null||(!"OpenAI".equals(service)&&!"DeepSeek".equals(service)&&!(water()&&Water555.NAME.equals(service))))return;
-        prefs.edit().remove(service).apply();
-        if(service.equals(prefs.getString("provider","")))configure("离线","","");
-        all("sync","");
+        SharedPreferences.Editor editor=prefs.edit().remove(service);
+        for(String slot:BuildConfig.PIXEL?new String[]{"","0","1","2","3","4"}:new String[]{"","0","1"})if(service.equals(prefs.getString("provider"+slot,"")))
+            editor.putString("provider"+slot,"离线").putString("model"+slot,"");
+        editor.apply();resetModels();
     }
     @JavascriptInterface public void command(String cmd){
         main.post(()->{
@@ -245,6 +344,29 @@ final class Portal {
         return (pet!=null||(Companion.live==null&&visible))&&!busy&&System.currentTimeMillis()-active>=120000;
     }
     @JavascriptInterface public void touch(){active=System.currentTimeMillis();}
+    private static long reminderDue;
+    @JavascriptInterface public void reminder(int minutes){
+        synchronized(Portal.class){
+            if(minutes>=-1&&minutes<=999)reminderDue=minutes<=0?0:System.currentTimeMillis()+minutes*60000L;
+        }
+    }
+    @JavascriptInterface public boolean takeReminder(){
+        synchronized(Portal.class){
+            if(dead||busy||reminderDue==0||System.currentTimeMillis()<reminderDue||
+                (pet==null&&(Companion.live!=null||!visible)))return false;
+            reminderDue=0;
+            return true;
+        }
+    }
+    @JavascriptInterface public boolean validRequest(int gen){return busy&&gen==generation;}
+    @JavascriptInterface public void stopRequest(int gen){
+        synchronized(Portal.class){
+            if(!validRequest(gen))return;
+            generation++;
+            busy=false;
+            all("stopped","");
+        }
+    }
     @JavascriptInterface public boolean acquire(int gen){
         synchronized(Portal.class){
             if(gen!=generation||busy)return false;
@@ -287,6 +409,7 @@ final class Portal {
         });
     }
     @JavascriptInterface public String usage(){return activity==null?"[]":UsageMeter.snapshot(context);}
+    @JavascriptInterface public long callsToday(){return UsageMeter.today(context);}
     @JavascriptInterface public boolean usageProblem(){return UsageMeter.problem;}
     private String metered(String service,String body,String scene){
         String model="";
@@ -296,18 +419,21 @@ final class Portal {
         UsageMeter.record(context,service,model,scene,started,result);
         return result;
     }
-    @JavascriptInterface public void meet(String body,int ticket){
+    @JavascriptInterface public void meet(String body,int ticket,int actor,int gen){
+        if(!available(actor)||gen!=generation)return;
         if(pet==null||dead||body.length()>20000||!prefs.getBoolean("social",true))return;
-        String service=prefs.getString("provider","");
+        String service=serviceFor(actor);
         new Thread(()->{
+            if(gen!=generation||dead)return;
             String result=metered(service,body,"角色相遇");
-            if(!dead)event("socialResult",ticket+"|"+result);
+            if(!dead&&gen==generation)event("socialResult",ticket+"|"+result);
         },"rainling-meet").start();
     }
     @JavascriptInterface public void request(String body,int gen,int mode){
         if(gen!=generation||!busy||body.length()>160000)return;
-        String service=prefs.getString("provider","");
+        String service=serviceFor(prefs.getInt("role",0));
         new Thread(()->{
+            if(gen!=generation||dead)return;
             String result=metered(service,body,mode==1?"主动陪伴":mode==2?"设备操作":"手动聊天");
             if(gen!=generation)return;
             if(dead){busy=false;all("sync","");return;}

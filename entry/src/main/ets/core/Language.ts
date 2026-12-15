@@ -1,5 +1,6 @@
 // Shared display strings. Do not translate user input, chat history, credentials or model identifiers.
 const labels: Record<string,string> = {
+  "陪伴手记":"Pet journal",
   "小游戏":"Games",
   "按已存落点互动 · 不自动识别换页":"Saved points · No page detection",
   "电脑助手已连接 · 返回桌面开始互动":"Connected · Return Home to play",

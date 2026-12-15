@@ -22,13 +22,13 @@ const readers=[], mobileRoles=[0,1], mobileMask=3
 function encounter(){return ''}
 function nextMobileReader(){return -1}
 `
-const profiles=cut(core('Readers'),'export function characterProfile','export function readerSystem')
+const profiles=cut(core('Readers'),'export function characterProfile','export function readerSystem').replaceAll('紫晶龙角','珍珠白龙角和六瓣结发饰')
 const original=core('Friends')
 const friends=`
 export const names=['霜星','蓝汐']
 `+cut(original,'export function preference','export function bond')+`
 function bond(){return '住在云海边的好伙伴，常常交换贝壳和宝石。'}
-const looks=['紫晶龙角和小翅膀','海星帽和鲸尾']
+const looks=['珍珠白龙角、六瓣结发饰和小翅膀','海星帽和鲸尾']
 `+original.slice(original.indexOf('export function sceneBody'))
 const language=core('Language')
   .replace(/^\s*"小游戏":.*$/m,'')
@@ -37,7 +37,7 @@ const language=core('Language')
   .replace(/  \["Tang Wulin",.*?export function englishTopic/s,']\nconst questions:string[][]=[]\nexport function englishTopic')
   .replace(/Use English names \(Frost, Tide,.*?\)/,'Use English names (Frost, Tide)')
   .replace(', or 4 for Wulin and Gu Yue','')
-const logic=[language,core('Motion'),core('RigData'),core('Skeleton'),core('PortraitMesh'),core('Playground'),
+const logic=[language,core('PetJournal'),core('Motion'),core('RigData'),core('Skeleton'),core('PortraitMesh'),core('Playground'),
   friends,cast,profiles,core('Arithmetic'),core('Protocol').replace('唐舞麟|古月娜|克莱恩|奥黛丽|伦纳德|梅迪奇|',''),core('Billing'),
   read(main+'ets/pages/Whale.ets').split('@Component')[0]].map(compile).join('\n')
 const app=read('src/main/assets/app.js')
@@ -74,8 +74,10 @@ for(const id of [0,1]){
   assert.ok(JSON.parse(run("sceneBody(DEEP,'deepseek-flash',"+id+","+(1-id)+",[],'','')")).messages[0].content.includes('贝壳'))
 }
 for(const file of ['guest_7.webp','guest_8.webp','bones_7.png','bones_8.png','horizon.svg'])
-  copyFileSync(main+'resources/base/media/'+file,join(out,file))
+  if(!process.argv.includes('--pixel')||!file.startsWith('bones_'))copyFileSync((file==='horizon.svg'||file==='guest_8.webp'?main+'resources/base/media/':'../tools/animation/duo/')+file,join(out,file))
 for(const file of ['index.html','style.css','portrait.js'])copyFileSync('src/main/assets/'+file,join(out,file))
 writeFileSync(join(out,'logic.js'),logic)
 writeFileSync(join(out,'app.js'),app)
 console.log('PASS duo: Frost and Tide only, two-way encounters, DeepSeek Flash and Water555 Luna profiles, joined portraits')
+
+if(process.argv.includes('--pixel'))(await import('../characters/asuka/pixel/edition.mjs')).android(out)

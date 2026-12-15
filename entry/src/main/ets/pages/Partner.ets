@@ -24,7 +24,7 @@ struct Partner {
     const p=e.changedTouches[0]
     if(e.type===TouchType.Down){
       this.startX=p.displayX;this.startY=p.displayY;this.moved=false;this.held=false
-      partyInput(this.actor,'down')
+      partyInput(this.actor,'down',p.x,p.y)
       this.timer=setTimeout(()=>{this.held=true;partyInput(this.actor,'hold')},410)
     }else if(e.type===TouchType.Move){
       const dx=p.displayX-this.startX,dy=p.displayY-this.startY

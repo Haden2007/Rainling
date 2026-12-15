@@ -132,7 +132,7 @@ final class Partners {
         }
         @Override public boolean onTouchEvent(MotionEvent e){
             int a=e.getActionMasked();
-            if(a==MotionEvent.ACTION_DOWN){startX=e.getRawX();startY=e.getRawY();drag=false;emit("down",0,0);}
+            if(a==MotionEvent.ACTION_DOWN){startX=e.getRawX();startY=e.getRawY();drag=false;emit("down",e.getX(),e.getY());}
             gestures.onTouchEvent(e);
             if(drag&&a==MotionEvent.ACTION_MOVE)emit("drag",e.getRawX()-startX,e.getRawY()-startY);
             if(a==MotionEvent.ACTION_CANCEL||a==MotionEvent.ACTION_UP){drag=false;emit("up",0,0);}

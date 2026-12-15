@@ -1,7 +1,7 @@
 import {createCanvas} from '@napi-rs/canvas'
 import {profile} from './rig21.mjs'
 import {gesture} from './poses21.mjs'
-import {characters} from './cells21.mjs'
+import {characters,duoBuild} from './cells21.mjs'
 import {writeFileSync} from 'node:fs'
 import assert from 'node:assert/strict'
 const dir='../../entry/src/main/resources/base/media/'
@@ -12,6 +12,7 @@ const overview=createCanvas(tile*frames.length,tile*12),grid=overview.getContext
 grid.fillStyle='#dce6f4';grid.fillRect(0,0,overview.width,overview.height)
 const faces=createCanvas(640,480),icons=faces.getContext('2d')
 for(const [n,name] of characters.entries()){
+ if(duoBuild&&n!==7)continue
  const atlas=createCanvas(2048,4096),panel=atlas.getContext('2d')
  for(let j=0;j<128;j++){
    const ui=frames.indexOf(j)
@@ -27,9 +28,9 @@ for(const [n,name] of characters.entries()){
  if(!preview){
    const out=atlas.toBuffer('image/webp',90)
    assert(out.length>50000)
-   writeFileSync(dir+'guest_'+n+'.webp',out)
+   writeFileSync((duoBuild?'duo/':dir)+'guest_'+n+'.webp',out)
    console.log(name,out.length)
  }
 }
-if(!preview)writeFileSync(dir+'faces21.png',faces.toBuffer('image/png'))
-writeFileSync('../../docs/check21.png',overview.toBuffer('image/png'))
+if(!duoBuild&&!preview)writeFileSync(dir+'faces21.png',faces.toBuffer('image/png'))
+if(!duoBuild)writeFileSync('../../docs/check21.png',overview.toBuffer('image/png'))

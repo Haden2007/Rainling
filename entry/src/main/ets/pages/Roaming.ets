@@ -34,7 +34,10 @@ struct Roaming {
       return
     }
     if (!point) return
-    if(event.type===TouchType.Down&&this.petSide>0)this.gaze=point.x/this.petSide+','+point.y/this.petSide+','+Date.now()
+    if((event.type===TouchType.Down||event.type===TouchType.Move)&&this.petSide>0){
+      this.gaze=point.x/this.petSide+','+point.y/this.petSide+','+Date.now()+','+
+        (point.displayX-this.downX)/this.petSide+','+(point.displayY-this.downY)/this.petSide
+    }
     if (event.type === TouchType.Down && this.finger === -1) {
       clearTimeout(this.waitTap)
       petTouched()

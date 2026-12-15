@@ -79,6 +79,10 @@ public class Companion extends Service {
                 handler.removeCallbacks(lift);lift.run();
             }
             if(!held&&!(a==MotionEvent.ACTION_UP&&e.getEventTime()-e.getDownTime()>=380))gestures.onTouchEvent(e);
+            if(down&&a==MotionEvent.ACTION_MOVE&&BuildConfig.MASCOTS_ONLY){
+                if(held)ui.event("pull",((e.getRawX()-sx)/Math.max(1,side))+","+((e.getRawY()-sy)/Math.max(1,side)));
+                else ui.event("look",(e.getX()/Math.max(1,side))+","+(e.getY()/Math.max(1,side)));
+            }
             if(held&&a==MotionEvent.ACTION_MOVE){
                 x=limit(anchorX+Math.round(e.getRawX()-sx),width-side);
                 y=limit(anchorY+Math.round(e.getRawY()-sy),height-side);

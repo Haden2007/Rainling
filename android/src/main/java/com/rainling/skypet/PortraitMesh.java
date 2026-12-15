@@ -13,7 +13,8 @@ final class PortraitMesh {
     private static final int W=16,H=32;
     private final float[] points=new float[2*(W+1)*(H+1)];
     private final Bone body=new Bone(),head=new Bone(),left=new Bone(),right=new Bone(),tips=new Bone();
-    private final Bitmap[] faces=new Bitmap[2];
+    private final Bitmap[] faces=new Bitmap[4];
+    private final Bone footL=new Bone(),footR=new Bone();
     private Bitmap atlas;
 
     private static final class Bone {
@@ -31,7 +32,7 @@ final class PortraitMesh {
         double t=Math.max(0,Math.min(1,v));
         return t*t*(3-2*t);
     }
-    private void deform(){
+    private void deform(boolean folded){
         int index=0;
         for(int row=0;row<=H;row++){
             double y=418.0*row/H,blend=ramp((y-head.v-8)/((body.v-head.v)*.47));
@@ -46,13 +47,19 @@ final class PortraitMesh {
                     tx+=hair*(tips.x(x,y)-tx);
                     ty+=hair*(tips.y(x,y)-ty);
                 }
+                if(folded){
+                    Bone foot=x<(footL.u+footR.u)*.5?footL:footR;
+                    double weight=ramp((y-foot.v+18)/60)*ramp((90-Math.abs(x-foot.u))/45);
+                    tx+=weight*(foot.x(x,y)-tx);
+                    ty+=weight*(foot.y(x,y)-ty);
+                }
                 points[index++]=(float)(head.x(x,y)*(1-blend)+tx*blend);
                 points[index++]=(float)(head.y(x,y)*(1-blend)+ty*blend);
             }
         }
     }
     boolean draw(Canvas canvas,Bitmap sheet,JSONArray parts,Paint paint)throws JSONException {
-        if(atlas!=sheet){faces[0]=faces[1]=null;atlas=sheet;}
+        if(atlas!=sheet){java.util.Arrays.fill(faces,null);atlas=sheet;}
         int mask=0,blink=-1;
         for(int j=0;j<parts.length();j++){
             JSONArray n=parts.getJSONArray(j);
@@ -64,6 +71,12 @@ final class PortraitMesh {
                 case 26: right.read(n);mask|=8;break;
             }
         }
+        int key=parts.length()==7?parts.getJSONArray(0).getInt(0):0;
+        boolean folded=key==31||key==32;
+        if(folded){
+            body.read(parts.getJSONArray(0));mask|=1;blink=key-29;
+            footL.read(parts.getJSONArray(5));footR.read(parts.getJSONArray(6));
+        }
         if(mask!=15||blink<0)return false;
         if(faces[blink]==null){
             int d=sheet.getWidth()/5;
@@ -72,14 +85,14 @@ final class PortraitMesh {
             Rect src=new Rect(),dst=new Rect(0,0,d,d);
             for(int j=0;j<parts.length();j++){
                 int i=parts.getJSONArray(j).getInt(0);
-                if(i==21||i==22)continue;
+                if(i==21||i==22||(folded&&j>0))continue;
                 int x=i%5*d,y=i/5*d;
                 src.set(x,y,x+d,y+d);
                 bind.drawBitmap(sheet,src,dst,paint);
             }
             faces[blink]=face;
         }
-        deform();
+        deform(folded);
         canvas.drawBitmapMesh(faces[blink],W,H,points,0,null,0,paint);
         return true;
     }

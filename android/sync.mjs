@@ -15,5 +15,5 @@ function script(name,part=false){
   if(name==='core/Language.ts')raw=raw.replace(/^\s*"小游戏"\s*:\s*"Games",\s*$/m,'')
   return stripTypeScriptTypes(raw).replace(/^import .+$/gm,'').replace(/^export /gm,'')
 }
-const shared=['Language','Motion','RigData','Skeleton','PortraitMesh','Playground','Friends','MobileCast','Readers','Arithmetic','Protocol','Billing'].map(n=>script('core/'+n+'.ts')).join('\n')
+const shared=['Language','PetJournal','Motion','RigData','Skeleton','PortraitMesh','Playground','Friends','MobileCast','Readers','Arithmetic','Protocol','Billing'].map(n=>script('core/'+n+'.ts')).join('\n')
 writeFileSync('shared/logic.js',shared+'\n'+script('pages/Whale.ets',true))

@@ -64,7 +64,8 @@ function display(whale: boolean): void {
     file = prefs?.getSync(slot(whale), '') as string
     if (file && !fs.accessSync(directory + '/' + file)) file = ''
   } catch (_) { file = '' }
-  const valid = !!file
+  AppStorage.setOrCreate('hasSkin',!!file)
+  const valid = !!file && prefs?.getSync(slot(whale)+'Hidden',false)!==true
   AppStorage.setOrCreate('skin', valid ? fileUri.getUriFromPath(directory + '/' + file) : '')
   AppStorage.setOrCreate('rows', valid ? (file.startsWith('11-') ? 11 : 9) : 3)
 }
@@ -97,11 +98,20 @@ function replace(whale: boolean, file: string): void {
   try {
     if (!prefs) throw new Error('settings')
     const old = prefs.getSync(slot(whale), '') as string
+    prefs.putSync(slot(whale)+'Hidden',false)
     prefs.putSync(slot(whale), file)
     prefs.flushSync()
     if (AppStorage.get<boolean>('whale') === whale) display(whale)
     if (old && old !== file && fs.accessSync(directory + '/' + old)) fs.unlinkSync(directory + '/' + old)
   } catch (_) { throw new Error('storage') }
+}
+
+export function wearDefault(hide:boolean):void{
+  const whale=AppStorage.get<boolean>('whale')===true
+  if(!prefs)throw new Error('storage')
+  prefs.putSync(slot(whale)+'Hidden',hide)
+  prefs.flushSync()
+  display(whale)
 }
 
 export function resetSkin(): void {

@@ -120,4 +120,28 @@ for(const cancel of ['page','off','manual']){
   assert.equal(p.phase,'')
   assert.equal(p.ladder.length,0)
 }
+// New routes stay in logical coordinates even when the launcher page changes.
+{
+  const steps=new Set()
+  for(const route of [0,1,2]){
+    const p=new Playground(0)
+    p.explore=true;p.acrobatics=true;p.route=route
+    p.others=[[20,620,110,710]]
+    const boxes=[[65,332,113,380],[212,332,260,380],[136,100,180,148]]
+    let x=144,y=620
+    for(let i=0;i<900;i++){
+      const next=p.tick(40,boxes,270,620,90,x,y,true,false,60)
+      if(!next)break
+      steps.add(p.phase)
+      assert.ok(p.x>=0&&p.y>=0&&p.y<=620&&p.x<=270)
+      x=p.x;y=p.y
+      if(!p.phase)break
+    }
+    assert.equal(p.phase,'')
+    assert.equal(y,620)
+    if(route!==1)assert.ok(x>=95)
+  }
+  for(const k of ['peek','glide','slide','swing','recover'])assert.ok(steps.has(k),k)
+  console.log('PASS  Duo peek, clear landing, glide, slide and original height')
+}
 console.log('PASS  launcher geometry, folder bounds, 60/100/200% sizing, nine motion phases, dock bounce, pauses, cooldown, page change, toggle off and manual drag')

@@ -39,7 +39,7 @@ const portrait=(()=>{
     const vertices=new Float32Array(uv.length)
     gl.bufferData(gl.ARRAY_BUFFER,vertices.byteLength,gl.DYNAMIC_DRAW)
     gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL,true)
-    const textures=[gl.createTexture(),gl.createTexture()],bound=[]
+    const textures=Array.from({length:4},()=>gl.createTexture()),bound=[]
     view.addEventListener('webglcontextlost',e=>e.preventDefault())
     view.addEventListener('webglcontextrestored',()=>{renderer=undefined})
     return (ctx,surface,blink,points)=>{
@@ -64,20 +64,21 @@ const portrait=(()=>{
     const find=i=>nodes.find(n=>n[0]===i)
     const head=find(1)||find(2)
     if(!head)return false
-    const torso=find(0),tips=find(23),left=find(25),right=find(26)
+    const key=nodes.length===7&&[31,32].includes(nodes[0][0])
+    const torso=key?nodes[0]:find(0),tips=find(23),left=find(25),right=find(26)
     if(!torso||!tips||!left||!right)return false
     if(sheet!==atlas){atlas=sheet;surfaces.length=0}
-    const blink=head[0]-1
+    const blink=key?torso[0]-29:head[0]-1
     if(!surfaces[blink]){
       const s=document.createElement('canvas'),d=sheet.naturalWidth/5
       s.width=s.height=418
       const ink=s.getContext('2d')
-      for(const [i] of nodes)if(i!==21&&i!==22)ink.drawImage(sheet,i%5*d,Math.floor(i/5)*d,d,d,0,0,418,418)
+      for(const [i] of key?[torso]:nodes)if(i!==21&&i!==22)ink.drawImage(sheet,i%5*d,Math.floor(i/5)*d,d,d,0,0,418,418)
       surfaces[blink]=s
     }
     try{
       if(renderer===undefined)renderer=create()
-      if(renderer&&renderer(ctx,surfaces[blink],blink,portraitVertices(torso,head,tips,left,right)))return true
+      if(renderer&&renderer(ctx,surfaces[blink],blink,portraitVertices(torso,head,tips,left,right,key?nodes.slice(5):[])))return true
     }catch{renderer=null}
     // Some Android WebViews block WebGL. Sample the transition in output-space
     // rows, using integer clip boundaries so no gaps appear between adjacent rows.
