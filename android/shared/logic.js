@@ -17,8 +17,23 @@ class Motion {
           tapIndex         = 0
           reactions           = ['heart', 'wave', 'stretch', 'nap', 'cheer']
 
-  tap()       {
-    this.react(this.reactions[this.tapIndex++ % this.reactions.length])
+          guestReactions           = ['special', 'heart', 'wave', 'stretch', 'nap', 'cheer']
+
+  tap(guest          = false)       {
+    const list = guest ? this.guestReactions : this.reactions
+    this.react(list[this.tapIndex++ % list.length])
+  }
+
+  // Eight columns. Rows 1 and 2 form one full, distance-driven gait.
+  guestFrame(held         )         {
+    if (held) return 64 + Math.floor(this.phase / 96) % 8
+    if (this.walking) return 8 + Math.floor(this.cycle * 16) % 16
+    if (this.pose === 'nap' || this.pose === 'rest') return 48 + Math.floor(this.phase / 255) % 8
+    const row = this.pose === 'special' ? 9 : this.pose === 'wave' ? 3 : this.pose === 'heart' ? 4 :
+      this.pose === 'stretch' ? 5 : this.pose === 'cheer' ? 7 : 0
+    if (row) return row * 8 + Math.floor((1950 - this.pause) / 122) % 8
+    const t = this.phase % 3150
+    return t >= 3000 ? 7 : Math.floor(t / 429)
   }
 
   wave()       { this.react('wave') }
@@ -104,6 +119,16 @@ class Motion {
     this.resting = true
     this.sinceStop = 0
   }
+}
+
+// Keep the dialogue in character without putting control tokens in their speech.
+function guestAction(text        )         {
+  if (/晚安|睡觉|做个好梦|困了|打盹/.test(text)) return 'nap'
+  if (/休息|放松|歇会|伸懒腰/.test(text)) return 'stretch'
+  if (/没事的|陪你|抱抱|喜欢|想念|在乎|心疼/.test(text)) return 'heart'
+  if (/成功|太好|漂亮|万岁|厉害|做到了/.test(text)) return 'cheer'
+  if (/锻造|金光|魂兽|元素|万兽台|灵摆|占卜|苏茜|侦探|诗|阿蒙|乌鸦|军团/.test(text)) return 'special'
+  return 'wave'
 }
 
 function sheetRows(width        , height        )         {

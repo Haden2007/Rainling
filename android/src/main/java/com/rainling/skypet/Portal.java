@@ -53,7 +53,7 @@ final class Portal {
                             return new WebResourceResponse("image/png",null,new FileInputStream(f));
                         }
                         String mime=path.endsWith(".html")?"text/html":path.endsWith(".js")?"application/javascript":
-                            path.endsWith(".css")?"text/css":path.endsWith(".svg")?"image/svg+xml":"image/png";
+                            path.endsWith(".css")?"text/css":path.endsWith(".svg")?"image/svg+xml":path.endsWith(".webp")?"image/webp":"image/png";
                         return new WebResourceResponse(mime,"UTF-8",c.getAssets().open(path));
                     }catch(Exception ignored){}
                 }

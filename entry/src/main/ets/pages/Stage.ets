@@ -8,6 +8,12 @@ import { greet } from '../core/Chat'
 export struct Stage {
   @Prop roaming: boolean = false
   @Prop previewSize: boolean = false
+  @StorageLink('reader') @Watch('newCast') reader: number = -1
+  private newCast(): void {
+    this.motion = new Motion()
+    if (this.roaming) this.motion.x = progress()
+    this.update()
+  }
   @StorageLink('expanded') expanded: boolean = false
   @StorageLink('dragging') dragging: boolean = false
   @Prop @Watch('sync') live: boolean = true
@@ -28,6 +34,7 @@ export struct Stage {
   @StorageLink('pulse') @Watch('respond') pulse: number = 0
   @State cycle: number = 0
   @State frame: number = 0
+  @State guest: number = 0
   @State flip: boolean = false
   @State left: number = 0
   @State side: number = 120
@@ -37,7 +44,7 @@ export struct Stage {
   private last: number = 0
 
   private footOffset(): number {
-    if (this.roaming && this.dragging) return 0
+    if (this.reader >= 0 || (this.roaming && this.dragging)) return 0
     if (!this.roaming && this.rows !== 3) return -2
     if (this.rows !== 3) return 0
     const baseline = this.roaming ? 417 : 405
@@ -52,7 +59,21 @@ export struct Stage {
     return this.whale ? $r('app.media.whale') : $r('app.media.dragon')
   }
 
-  private respond(): void { this.motion.react(AppStorage.get<string>('action') || 'wave') }
+  private castAtlas(): Resource {
+    switch (this.reader) {
+      case 0: return $r('app.media.guest_0')
+      case 1: return $r('app.media.guest_1')
+      case 2: return $r('app.media.guest_2')
+      case 3: return $r('app.media.guest_3')
+      case 4: return $r('app.media.guest_4')
+      default: return $r('app.media.guest_5')
+    }
+  }
+  private respond(): void {
+    const action = AppStorage.get<string>('action') || 'wave'
+    if (action === 'touch') this.motion.tap(true)
+    else this.motion.react(action)
+  }
 
   private update(): void {
     const now = Date.now()
@@ -66,10 +87,11 @@ export struct Stage {
       }
       this.held = this.dragging
     }
-    this.motion.tick(now - this.last, distance, this.side, this.walk && (!this.roaming || (!this.dragging && !this.expanded && !this.pressed)), this.rows !== 3, this.aiWalk && this.aiGap ? this.aiGap : this.gap)
+    this.motion.tick(now - this.last, distance, this.side, this.walk && !this.previewSize && (!this.roaming || (!this.dragging && !this.expanded && !this.pressed)), this.reader < 0 && this.rows !== 3, this.aiWalk && this.aiGap ? this.aiGap : this.gap)
     if (this.roaming && this.motion.walking) step(this.motion.x)
     this.last = now
     this.frame = this.motion.frame
+    if (this.reader >= 0) this.guest = this.motion.guestFrame(this.roaming && this.dragging)
     if (this.whale && this.motion.walking) this.cycle = this.motion.cycle
     this.flip = this.motion.mirror
     this.left = this.roaming ? 0 : Math.round(distance * this.motion.x)
@@ -96,7 +118,11 @@ export struct Stage {
       Ellipse().width(this.side * 0.54).height(this.side * 0.065).fill(this.roaming ? '#00000000' : '#29544599')
         .translate({ x: this.left + this.side * 0.23 })
       Stack({ alignContent: Alignment.TopStart }) {
-        if (this.roaming && this.dragging && this.rows === 3) {
+        if (this.reader >= 0) {
+          Image(this.castAtlas()).objectFit(ImageFit.Fill)
+            .width(this.side * 8).height(this.side * 10)
+            .position({ x: -(this.guest % 8) * this.side, y: -Math.floor(this.guest / 8) * this.side })
+        } else if (this.roaming && this.dragging && this.rows === 3) {
           Lift({ whale: this.whale, side: this.side, beat: this.beat })
         } else if (this.rows === 3 && this.whale && this.frame >= 3 && this.frame <= 8) {
           Whale({ phase: this.cycle, side: this.side })
@@ -112,9 +138,9 @@ export struct Stage {
               y: -Math.floor(this.frame / 8) * this.side })
         }
       }
-      .width(this.rows === 3 ? this.side : this.side * 192 / 208).height(this.side).clip(true)
+      .width(this.reader >= 0 || this.rows === 3 ? this.side : this.side * 192 / 208).height(this.side).clip(true)
       .scale({ x: this.flip ? -1 : 1, y: 1 }).translate({ x: this.left, y: this.footOffset() })
-      .onClick(() => { if (!this.roaming) { greet(); this.motion.tap() } }).accessibilityText('和桌宠打招呼')
+      .onClick(() => { if (!this.roaming) { greet(); if (this.reader < 0) this.motion.tap() } }).accessibilityText('和桌宠打招呼')
     }
     .width('100%').height('100%').clip(true)
     .onAreaChange((_, area) => {

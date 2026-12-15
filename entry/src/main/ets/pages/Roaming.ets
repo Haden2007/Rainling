@@ -1,5 +1,4 @@
 import { PadCalc } from './PadCalc'
-import { Portrait } from './Portrait'
 import { greet } from '../core/Chat'
 import { switchReader } from '../core/Skin'
 import { readers } from '../core/Readers'
@@ -102,7 +101,8 @@ struct Roaming {
         Column({ space: 6 }) {
           Row() {
             if (this.reader >= 0) {
-              Text(readers[this.reader].name).fontColor(readers[this.reader].accent).fontSize(13)
+              Text(this.walk ? '停下' : '散步').fontColor(readers[this.reader].accent).fontSize(13)
+                .onClick(() => { this.walk = !this.walk })
               Blank()
               Text('下一位').fontSize(13).fontColor('#413169')
                 .onClick(() => switchReader((this.reader + 1) % readers.length))
@@ -133,11 +133,7 @@ struct Roaming {
         }.width('100%').height(134).backgroundColor('#F9F8F5FF').padding(10).borderRadius(18)
       }
       Stack() {
-        if (this.reader >= 0) {
-          Portrait({ index: this.reader, side: this.petSide }).hitTestBehavior(HitTestMode.None)
-        } else {
-          Stage({ roaming: true }).hitTestBehavior(HitTestMode.None)
-        }
+        Stage({ roaming: true }).hitTestBehavior(HitTestMode.None)
       }.width(this.petSide).height(this.petSide)
       .translate({ x: this.petShift })
       .onTouch((event: TouchEvent) => this.touch(event))

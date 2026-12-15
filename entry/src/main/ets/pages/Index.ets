@@ -2,7 +2,7 @@ import { online } from '../core/Luna'
 import { PadCalc } from './PadCalc'
 import { LengthMetrics } from '@kit.ArkUI'
 import { common } from '@kit.AbilityKit'
-import { Portrait, Library } from './Portrait'
+import { Library } from './Portrait'
 import { readers } from '../core/Readers'
 import { greet } from '../core/Chat'
 import { Stage, Composer } from './Stage'
@@ -119,11 +119,7 @@ struct Index {
     Column({ space: 14 }) {
       Stack({ alignContent: Alignment.Bottom }) {
         Stack() {
-          if (this.reader >= 0) {
-            Portrait({ index: this.reader, side: sizeFor(this.petPercent) })
-          } else {
-            Stage({ live: this.front, previewSize: true })
-          }
+          Stage({ live: this.front, previewSize: true })
         }.width(sizeFor(this.petPercent)).height(sizeFor(this.petPercent) + 3)
       }.width('100%').height(232).borderRadius(22).clip(true)
         .linearGradient({ angle: 166, colors: [
@@ -225,7 +221,7 @@ struct Index {
           Image($r('app.media.horizon')).width('100%').height('100%').objectFit(ImageFit.Fill)
           if (this.reader >= 0) {
             Column({ space: 4 }) {
-              Portrait({ index: this.reader, side: 154 }).onClick(() => greet())
+              Stage({ live: this.front && this.panel === '' }).height(154).width('100%')
               Text(readers[this.reader].name + '  ·  ' + readers[this.reader].title)
                 .fontSize(17).fontWeight(FontWeight.Bold).fontColor(readers[this.reader].accent)
               Text(readers[this.reader].era).fontSize(12).fontColor('#51445D')
@@ -268,6 +264,18 @@ struct Index {
         Blank().width(8).layoutWeight(0)
         this.pill('记录', () => { this.panel = '记录'; this.refresh() })
       }.width('100%')
+      if (this.reader >= 0) {
+        Row() {
+          Text('自动散步').fontSize(15).fontColor(INK)
+          Toggle({ type: ToggleType.Switch, isOn: this.walk }).selectedColor(readers[this.reader].accent)
+            .onChange((value) => { this.walk = value })
+          Blank()
+          this.pill(this.aiWalk ? 'AI 节奏' : '间隔 ' + this.gap + ' 秒', () => {
+            this.selection = this.gap
+            this.panel = '散步节奏'
+          })
+        }.width('100%')
+      }
       if (this.provider !== LOCAL) {
         Row() {
           Column({ space: 4 }) {
@@ -279,11 +287,11 @@ struct Index {
             .enabled(this.autoCount < 4).onChange((value) => { this.activeAI = value })
         }.width('100%')
       }
-      Button(this.floating === 'off' ? (this.reader >= 0 ? '放到桌面' : '放到桌面散步') : this.floating === 'starting' ? '正在开启…' : '收回桌宠')
+      Button(this.floating === 'off' ? '放到桌面散步' : this.floating === 'starting' ? '正在开启…' : '收回桌宠')
         .width('100%').height(50).fontSize(17).fontWeight(FontWeight.Bold)
         .backgroundColor(this.whale ? BLUE : PURPLE).fontColor('#FFFFFF')
         .onClick(() => roam(this.contextOfPage(), this.getUIContext().vp2px(100) / 100))
-      Text(this.floatHint || (this.reader >= 0 ? '轻触看台词，双击聊天，长按拖动。点外侧收起对话。' :
+      Text(this.floatHint || (this.reader >= 0 ? '轻触看动作和台词，双击聊天，长按拖动。点外侧收起对话。' :
         (this.floating === 'on' ? '已开启，回到桌面后也能一起散步。' :
         '单击做动作，双击聊天，点外侧收起。长按拖动，松手后沿新高度散步。')))
         .fontSize(12).fontColor(MUTED).textAlign(TextAlign.Center).lineHeight(18)

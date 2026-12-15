@@ -31,4 +31,38 @@ for(const custom of [true,false]){
     if(n%300===0)m.tap()
   }
 }
-console.log('PASS  shared motion, six characters, 42 topics and follow-ups, native commands, calculator')
+for (let role=0;role<roles.length;role++) {
+  const sheet=readFileSync(new URL('shared/guest_'+role+'.webp',import.meta.url))
+  assert.equal(sheet.toString('ascii',8,16),'WEBPVP8X')
+  assert.equal(sheet.readUIntLE(24,3)+1,2048)
+  assert.equal(sheet.readUIntLE(27,3)+1,2560)
+}
+const actor=vm.runInContext('new Motion()',ctx)
+for(const row of [9,4,3,5,6,7,9]){
+  actor.tap(true)
+  for(let t=0;t<38;t++){
+    actor.tick(50,300,108,true,false)
+    assert.equal(Math.floor(actor.guestFrame(false)/8),row)
+    assert.equal(Math.floor(actor.guestFrame(true)/8),8)
+    assert.equal(actor.walking,false)
+  }
+}
+actor.dropped()
+const steps=new Set()
+for(let i=0;i<48;i++){
+  actor.tick(50,300,108,true,false)
+  if(actor.walking)steps.add(actor.guestFrame(false))
+}
+assert.deepEqual([...steps].sort((a,b)=>a-b),Array.from({length:16},(_,i)=>i+8))
+const at=actor.x
+actor.tick(50,300,108,false,false)
+assert.equal(actor.x,at)
+assert.ok(actor.guestFrame(false)<8)
+actor.x=1
+actor.dropped()
+for(let i=0;i<13;i++)actor.tick(50,300,108,true,false)
+assert.ok(actor.x<1&&actor.mirror)
+for (const [words,action] of Object.entries({'晚安':'nap','陪你':'heart','占卜':'special','成功':'cheer','放松':'stretch','你好':'wave'})){
+  assert.equal(ctx.guestAction(words),action)
+}
+console.log('PASS  motion, six atlases, taps, drag, 16 walk frames, speech reactions, 42 topics, commands, calculator')

@@ -17,7 +17,7 @@ function getImg(name){
   return i
 }
 function loadArt(){
-  if(reader)art={still:getImg('bookplate.png')}
+  if(reader)art={still:getImg('guest_'+(role-2)+'.webp')}
   else if(state.skin)art={skin:getImg('skin'+role+'?v='+skinVersion)}
   else{
     const prefix=role?'whale':'dragon'
@@ -53,10 +53,17 @@ function lifted(beat){
 }
 function draw(now){
   const f=motion.frame
-  const key=reader?'portrait':held?now:role===1&&motion.walking?motion.cycle:f+'-'+motion.mirror
+  const guest=reader?motion.guestFrame(held):0
+  const key=reader?'guest'+guest+motion.mirror:held?now:role===1&&motion.walking?motion.cycle:f+'-'+motion.mirror
   if(lastPaint===key)return
   lastPaint=key;c.clearRect(0,0,418,418)
-  if(reader){tile(art.still,(role-2)%3,Math.floor((role-2)/3),3,2);return}
+  if(reader){
+    c.save()
+    if(motion.mirror){c.translate(418,0);c.scale(-1,1)}
+    tile(art.still,guest%8,Math.floor(guest/8),8,10)
+    c.restore()
+    return
+  }
   if(art.skin){
     const rows=sheetRows(art.skin.naturalWidth,art.skin.naturalHeight)
     if(rows)tile(art.skin,f%8,Math.floor(f/8),8,rows,16,0,386,418)
@@ -87,9 +94,9 @@ function frame(){
   if(oldSize!==side){
     canvas.style.width=canvas.style.height=side+'px';oldSize=side
   }
-  const walk=!reader&&state.walk&&!held&&!pressing&&stageMode==='pet'&&!page
-  if(!reader)motion.tick(dt,trackWidth,side,walk,!!art.skin,state.auto&&mem.gap||state.gap)
-  if(!floating)canvas.style.left=Math.round(trackWidth*(reader||page?0.5:motion.x))+'px'
+  const walk=state.walk&&!held&&!pressing&&stageMode==='pet'&&!page
+  motion.tick(dt,trackWidth,side,walk,!!art.skin,state.auto&&mem.gap||state.gap)
+  if(!floating)canvas.style.left=Math.round(trackWidth*(page?0.5:motion.x))+'px'
   else if(motion.walking)Phone.move(motion.x)
   draw(now)
 }
@@ -129,7 +136,7 @@ function sync(){
   document.body.style.setProperty('--brand',reader?.accent||(role?'#236bb5':'#6651ae'))
   document.body.style.setProperty('--tint',reader?.tint||(role?'#b5e3ff':'#d6ceff'))
   $('send').disabled=state.busy
-  $('pause').textContent=reader?'主页':state.walk?'停下':'散步'
+  $('pause').textContent=state.walk?'停下':'散步'
   $('home').hidden=floating||!!page
   if(floating)return
   $('sheet').hidden=!page||page==='calc'
@@ -139,7 +146,7 @@ function sync(){
   document.querySelectorAll('#tabs button').forEach((b,i)=>b.classList.toggle('active',i===Math.min(role,2)))
   $('caption').textContent=reader?.era||''
   $('name').textContent=reader?reader.name+' · '+reader.title:nameOf(role)
-  $('dress').hidden=!!reader;$('pace').hidden=!!reader
+  $('dress').hidden=!!reader;$('pace').hidden=false
   $('topics').hidden=!reader
   $('ask').textContent=reader?.scenes[topic]?.question||''
   $('ask').disabled=state.busy
@@ -148,7 +155,7 @@ function sync(){
   $('calls').textContent='本次已用 '+(mem.count||0)+' / 4 次'
   $('walk').checked=state.walk
   $('seconds').textContent=state.auto?'AI 节奏':'间隔 '+state.gap+' 秒'
-  $('start').textContent=state.float?'收回桌宠':reader?'放到桌面':'放到桌面散步'
+  $('start').textContent=state.float?'收回桌宠':'放到桌面散步'
   if(['history','device'].includes(page))panel(page)
 }
 function receive(event,data){
@@ -167,7 +174,7 @@ function receive(event,data){
 }
 function tap(){
   Phone.touch()
-  if(!reader)motion.tap()
+  motion.tap(!!reader)
   if((reader||!floating)&&!state.busy){
     localText=reader?pick(reader.lines):pick(role?['听，贝壳里藏着海风。','咕噜！接住这串泡泡。','我带了一小块蓝莓蛋糕。']:['角有点痒，轻一点啦。','藏了颗星星，送你！','翅膀准备好啦！'])
     sync()
@@ -184,7 +191,7 @@ function finish(answer,failure=false){
     const messages=req.auto?[]:[new Message('user',req.text)]
     messages.push(new Message('assistant',line))
     mem.books[role]=historyFor().concat(messages).slice(-40)
-    mem.action=actionOf(answer)
+    mem.action=reader?guestAction(line):actionOf(answer)
     if(state.auto&&aiInterval(answer))mem.gap=aiInterval(answer)
   }else if(req.auto)mem.idle=false
   mem.lines[role]=line
@@ -294,7 +301,7 @@ function panel(which){
         elem('small',r.title,card)
       }
     }
-    elem('p','轻触选人。每人有七组话题，可追问「然后呢」。小说角色为静态立绘，保留各自的会话。')
+    elem('p','轻触选人。每人有七组话题，可追问「然后呢」。每人有自己的专属动作。轻触互动，双击聊天，长按提起。')
   }else if(which==='size'){
     const preview=elem('div');preview.id='preview';preview.append(canvas)
     slider('当前大小','size',60,200,5)
@@ -364,7 +371,7 @@ function handle(action){
   switch(action){
     case 'close':return closePanel()
     case 'toggle':case 'stop':case 'bottom':return Phone.command(action)
-    case 'pause':return reader?Phone.command('main'):Phone.change('walk',+!state.walk)
+    case 'pause':return Phone.change('walk',+!state.walk)
     case 'hide':return Phone.mode('pet')
     case 'chat':return Phone.mode('chat')
     case 'switch':return selectRole(reader?2+(role-1)%6:1-role)

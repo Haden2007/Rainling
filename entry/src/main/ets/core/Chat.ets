@@ -1,3 +1,4 @@
+import { guestAction } from './Motion'
 import { activeReader, readers, readerReply, readerIdle } from './Readers'
 import { runDevice } from './Device'
 import { askLuna } from './Luna'
@@ -100,7 +101,7 @@ export function greet(): void {
   const reader = activeReader()
   if (reader >= 0) {
     const lines = readers[reader].lines
-    speak(lines[speakerLine++ % lines.length])
+    speak(lines[speakerLine++ % lines.length], 'touch')
     return
   }
   const lines = AppStorage.get<boolean>('whale') ?
@@ -172,7 +173,7 @@ export async function send(text: string, proactive: boolean = false): Promise<vo
         const duration = aiInterval(answer)
         if (duration && AppStorage.get<boolean>('aiWalk')) AppStorage.setOrCreate('aiGap', duration)
         transcript = transcript.concat([new Message('assistant', line)]).slice(-40)
-        speak(line, actionOf(answer))
+        speak(line, reader >= 0 ? guestAction(line) : actionOf(answer))
         if (proactive || (AppStorage.get<string>('floating') === 'on' && (!AppStorage.get<boolean>('front') || AppStorage.get<boolean>('fromPet')))) {
           AppStorage.setOrCreate('announcement', id)
         }
