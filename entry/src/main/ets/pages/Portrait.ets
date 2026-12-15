@@ -8,9 +8,13 @@ export struct Portrait {
 
   build() {
     Stack({ alignContent: Alignment.TopStart }) {
-      Image($r('app.media.bookplate')).width(this.side * 3).height(this.side * 2)
+      if (this.index === 6) {
+        Image($r('app.media.amon')).width(this.side).height(this.side).objectFit(ImageFit.Contain).draggable(false)
+      } else {
+        Image($r('app.media.bookplate')).width(this.side * 3).height(this.side * 2)
         .objectFit(ImageFit.Fill).draggable(false)
         .position({ x: -(this.index % 3) * this.side, y: -Math.floor(this.index / 3) * this.side })
+      }
     }.width(this.side).height(this.side).clip(true)
       .accessibilityText(this.index >= 0 ? readers[this.index].name : '')
   }
@@ -48,6 +52,7 @@ export struct Library {
       Text('诡秘之主').fontSize(18).fontColor('#302A49').fontWeight(FontWeight.Bold)
       this.bookRow([2, 3])
       this.bookRow([4, 5])
+      this.bookRow([6])
       Text('轻触选择人物。回到首页可换问题，点问题直接发送，也可以接着问「然后呢」。每个人只记得自己在这个时期经历的事。')
         .fontColor('#716989').fontSize(13).lineHeight(20)
     }.width('100%').alignItems(HorizontalAlign.Start)

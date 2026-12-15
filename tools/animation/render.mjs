@@ -7,8 +7,9 @@ import assert from 'node:assert/strict'
 process.chdir(fileURLToPath(new URL('.',import.meta.url)))
 const dir='../../entry/src/main/resources/base/media/'
 const image=await loadImage(dir+'bookplate.png')
+const amon=await loadImage(dir+'amon.png')
 const tau=Math.PI*2, sin=Math.sin, cos=Math.cos
-const colors=['#23b996','#af81ff','#efb557','#72dbb0','#7dc7ed','#ff642c']
+const colors=['#23b996','#af81ff','#efb557','#72dbb0','#7dc7ed','#ff642c','#c49a51']
 const rigs=[
   {neck:[260,169],eyes:[[229,131,14,12],[282,120,14,12]],feet:503,hip:287,face:1,
    head:'M80 0H395V161L285 166L268 173L234 168L187 179H80Z',
@@ -37,13 +38,18 @@ const rigs=[
    head:'M106 0H403V159L363 164L326 152L298 137L261 154L218 144L190 168L134 149Z',
    top:'M190 188L221 153L288 143L346 177L335 249L338 293L301 316L258 290L181 303L215 255Z',
    legs:['M205 271L257 285L229 358L212 435L228 488L216 503H156L196 433L191 355Z','M257 282L302 263L329 368L338 433L381 506H303L297 423L288 399Z'],
-   arms:[[210,204,'M181 208L211 183L277 218L311 225L291 235L216 243L193 232Z'],[309,201,'M212 195L240 192L305 203L329 197L326 229L312 243L239 214L225 213Z']]}
+   arms:[[210,204,'M181 208L211 183L277 218L311 225L291 235L216 243L193 232Z'],[309,201,'M212 195L240 192L305 203L329 197L326 229L312 243L239 214L225 213Z']]},
+  {neck:[262,161],eyes:[[230,127,10.6,7],[278,116,11.5,7.6]],feet:508,hip:278,face:1,
+   head:'M149 0H383V145L309 168L282 154L262 163L238 164L201 160L194 135L181 141L151 120Z',
+   top:'M216 177L243 168L248 161L264 162L283 153L284 163L310 177L348 194L368 308L334 360L301 291L282 277L271 268L263 280L237 267L223 298L188 245Z',
+   legs:['M241 262L265 276L271 272L268 327L251 371L241 434L248 457L243 478L245 511H193L197 487L210 477L208 445L218 381L226 316Z','M269 274L294 265L308 303L296 406L304 466L328 495V511H263L264 452L266 432L268 374L263 333Z'],
+   arms:[[213,200,'M206 175L222 191L225 212L207 277L168 336L144 288L143 204L160 143L182 142L196 141L205 157L190 201L191 206L199 199Z'],[298,205,'M306 182L340 182L360 297L338 357L315 300L295 272L300 237Z']]}
 ]
-const axis=[[248,294],[266,293],[236,283],[280,330],[224,276],[229,286]]
-const soles=[[228,299],[260,297],[243,285],[283,323],[227,305],[211,314]]
-const knees=[406,388,393,412,385,367]
-const hood=['#26283b','#d2c4e3','#24222d','#7c9f87','#26242d','#40242a']
-const skinTone=['#ffe1d0','#ffe8e1','#ffdfc9','#ffe5d5','#ffdfd3','#ffe1d3']
+const axis=[[248,294],[266,293],[236,283],[280,330],[224,276],[229,286],[246,285]]
+const soles=[[228,299],[260,297],[243,285],[283,323],[227,305],[211,314],[222,289]]
+const knees=[406,388,393,412,385,367,380]
+const hood=['#26283b','#d2c4e3','#24222d','#7c9f87','#26242d','#40242a','#2f2630']
+const skinTone=['#ffe1d0','#ffe8e1','#ffdfc9','#ffe5d5','#ffdfd3','#ffe1d3','#ffdfcf']
 const unit=256
 let ctx,id,rig
 function group(fn){ctx.save();fn();ctx.restore()}
@@ -51,7 +57,8 @@ function rotate(x,y,r){ctx.translate(x,y);ctx.rotate(r);ctx.translate(-x,-y)}
 function patch(outline){
   group(()=>{
     ctx.clip(new Path2D(outline))
-    ctx.drawImage(image,id%3*512,Math.floor(id/3)*512,512,512,0,0,512,512)
+    if(id===6)ctx.drawImage(amon,256/3,0,1024/3,512)
+    else ctx.drawImage(image,id%3*512,Math.floor(id/3)*512,512,512,0,0,512,512)
   })
 }
 function fill(path,color,stroke,width=2){
@@ -112,6 +119,11 @@ function legs(s){
 function cloak(s){
   ctx.translate(0,s.bob)
   const wind=s.walk?s.glide*.05:s.drag?s.beat*.08:s.glide*.015
+  if(id===6){
+    rotate(265,245,wind)
+    fill('M214 209L310 204L319 319L347 417L301 429L236 423L182 442L181 397Z','#28232c','#1c1821')
+    patch('M235 207L256 218L234 304L219 356L204 403L204 457L175 477L124 412L167 337L190 284Z M298 268L327 307L378 428L317 483L306 423L301 365Z')
+  }
   if(id===5){
     fill('M195 185L265 168L341 181Q350 298 407 417L311 432L269 461L152 438L131 412Q183 326 195 185','#501e29','#311926')
     for(let j=0;j<2;j++)group(()=>{
@@ -189,6 +201,12 @@ function arms(s){
     if(i===(id===1?1:0))a+=(i?-1:1)*((id===5?.08:id===3?.28:.38)*s.wave*(1+.42*s.beat)+s.magic*(id===4?.2:.09))
     if(id===0&&i===1)a+=.32*s.heart
     if(id===1&&i===0)a+=.19*s.heart
+    if(id===6){
+      if(i===1)return
+      ctx.translate(3*s.magic,-6*s.magic)
+      a=.45*s.magic-.17*s.wave*(1+.6*s.beat)-.28*s.stretch+.12*s.cheer+
+        (s.walk?.075*s.glide:s.drag?-.26+.23*s.beat:s.nap?-.23:.017*s.glide)
+    }
     rotate(x,y,a)
     patch(path)
     if(id===2&&i===0){
@@ -203,6 +221,22 @@ function arms(s){
 function accents(s){
   const color=colors[id],a=s.u
   if(s.signature){
+    if(id===6)group(()=>{
+      // A spectral clock unwinds as his fingers reach the monocle.
+      ctx.translate(386,186-48*s.magic);ctx.scale(.56+.44*s.magic,.56+.44*s.magic)
+      ctx.globalAlpha=s.magic
+      oval(0,0,44,44,'#463c4be0')
+      ctx.strokeStyle='#efc477';ctx.lineWidth=3
+      ctx.beginPath();ctx.arc(0,0,44,0,tau);ctx.stroke()
+      for(let h=0;h<12;h++){
+        ctx.rotate(tau/12);ctx.fillStyle='#ffeac2'
+        ctx.fillRect(-1.75,-39,3.5,h%3===2?10:5)
+      }
+      ctx.lineCap='round';ctx.strokeStyle='#fff6dd';ctx.lineWidth=4
+      ctx.rotate(-a);ctx.beginPath();ctx.moveTo(0,-27);ctx.lineTo(0,0);ctx.stroke()
+      ctx.rotate(.85*a+1.1);ctx.beginPath();ctx.moveTo(0,-18);ctx.lineTo(0,0);ctx.stroke()
+      oval(0,0,4,4,'#f8c459')
+    })
     if(id===1)group(()=>{
       ctx.translate(s.pulse*25,-s.pulse*30);rotate(387,129,s.glide*.26)
       ctx.shadowColor=color;ctx.shadowBlur=13
@@ -273,12 +307,20 @@ function render(n,index){
     ctx.translate(0,s.bob);rotate(260,rig.hip,s.lean)
     oval(rig.neck[0],rig.neck[1]+10,19,29,skinTone[id])
     patch(rig.top)
-    arms(s)
+    if(id!==6)arms(s)
     group(()=>{
       rotate(...rig.neck,s.nod)
       patch(rig.head)
       if(s.closed)blink()
+      if(id===6&&s.magic>0)group(()=>{
+        ctx.globalAlpha=s.magic
+        ctx.strokeStyle='#ffe495';ctx.lineWidth=2.3
+        ctx.beginPath();ctx.arc(230,127,15.5,0,tau);ctx.stroke()
+        ctx.shadowBlur=8;ctx.shadowColor='#ffbc48'
+        sparkle(230+13*s.glide,115,20*s.magic,'#fffbe8')
+      })
     })
+    if(id===6)arms(s)
   })
   if(id===3)petDog(s)
   accents(s)
@@ -293,19 +335,20 @@ if(process.argv.includes('--proof')){
   process.exit(0)
 }
 const frames=[0,7,9,14,20,28,36,44,52,60,68,76]
-const sheet=createCanvas(144*frames.length,6*144)
+const sheet=createCanvas(144*frames.length,rigs.length*144)
 const preview=sheet.getContext('2d')
 preview.fillStyle='#e9e8f2';preview.fillRect(0,0,sheet.width,sheet.height)
-for(let n=0;n<6;n++){
+for(let n=0;n<rigs.length;n++){
+  const onlyAmon=process.argv.includes('--amon')&&n!==6
   const atlas=createCanvas(unit*8,unit*10)
   const panel=atlas.getContext('2d')
   for(let j=0;j<80;j++){
-    if(process.argv.includes('--preview')&&!frames.includes(j))continue
+    if((onlyAmon||process.argv.includes('--preview'))&&!frames.includes(j))continue
     const frame=render(n,j)
     panel.drawImage(frame,j%8*unit,Math.floor(j/8)*unit)
     if(frames.includes(j))preview.drawImage(frame,frames.indexOf(j)*144,n*144,144,144)
   }
-  if(!process.argv.includes('--preview')){
+  if(!onlyAmon&&!process.argv.includes('--preview')){
     const out=atlas.toBuffer('image/webp',91)
     assert(out.length>50000)
     writeFileSync(dir+'guest_'+n+'.webp',out)

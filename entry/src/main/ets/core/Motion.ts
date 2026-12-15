@@ -25,9 +25,13 @@ export class Motion {
   }
 
   // Eight columns. Rows 1 and 2 form one full, distance-driven gait.
-  guestFrame(held: boolean): number {
+  guestFrame(held: boolean, fixedLens: boolean = false): number {
     if (held) return 64 + Math.floor(this.phase / 96) % 8
-    if (this.walking) return 8 + Math.floor(this.cycle * 16) % 16
+    if (this.walking) {
+      // Preserve Amon's right-eye monocle by reversing the gait instead of reflecting his face.
+      const step = Math.floor(this.cycle * 16) % 16
+      return 8 + (fixedLens && this.mirror ? (16 - step) % 16 : step)
+    }
     if (this.pose === 'nap' || this.pose === 'rest') return 48 + Math.floor(this.phase / 255) % 8
     const row = this.pose === 'special' ? 9 : this.pose === 'wave' ? 3 : this.pose === 'heart' ? 4 :
       this.pose === 'stretch' ? 5 : this.pose === 'cheer' ? 7 : 0
@@ -127,7 +131,7 @@ export function guestAction(text: string): string {
   if (/休息|放松|歇会|伸懒腰/.test(text)) return 'stretch'
   if (/没事的|陪你|抱抱|喜欢|想念|在乎|心疼/.test(text)) return 'heart'
   if (/成功|太好|漂亮|万岁|厉害|做到了/.test(text)) return 'cheer'
-  if (/锻造|金光|魂兽|元素|万兽台|灵摆|占卜|苏茜|侦探|诗|阿蒙|乌鸦|军团/.test(text)) return 'special'
+  if (/锻造|金光|魂兽|元素|万兽台|灵摆|占卜|苏茜|侦探|诗|阿蒙|乌鸦|军团|单片眼镜|右眼|源堡|时之虫/.test(text)) return 'special'
   return 'wave'
 }
 

@@ -53,13 +53,13 @@ function lifted(beat){
 }
 function draw(now){
   const f=motion.frame
-  const guest=reader?motion.guestFrame(held):0
+  const guest=reader?motion.guestFrame(held,role===8):0
   const key=reader?'guest'+guest+motion.mirror:held?now:role===1&&motion.walking?motion.cycle:f+'-'+motion.mirror
   if(lastPaint===key)return
   lastPaint=key;c.clearRect(0,0,418,418)
   if(reader){
     c.save()
-    if(motion.mirror){c.translate(418,0);c.scale(-1,1)}
+    if(motion.mirror&&role!==8){c.translate(418,0);c.scale(-1,1)}
     tile(art.still,guest%8,Math.floor(guest/8),8,10)
     c.restore()
     return
@@ -289,14 +289,16 @@ function panel(which){
   $('body').replaceChildren()
   $('sheet').scrollTop=0
   if(which==='library'){
-    for(const [heading,ids] of [['龙王传说',[2,3]],['诡秘之主',[4,5,6,7]]]){
+    for(const [heading,ids] of [['龙王传说',[2,3]],['诡秘之主',readers.slice(2).map((_,i)=>i+4)]]){
       elem('h3',heading)
       const grid=elem('div','',$('body'),'grid')
       for(const id of ids){
         const r=readers[id-2],card=btn('',()=>selectRole(id),grid,'card')
         card.style.background='linear-gradient('+r.tint+',white)'
         if(id===role)card.style.borderColor=r.accent
-        elem('i','',card).style.backgroundPosition=((id-2)%3)*50+'% '+Math.floor((id-2)/3)*100+'%'
+        const portrait=elem('i','',card)
+        if(id===8)portrait.style.background="url('amon.png') center / contain no-repeat"
+        else portrait.style.backgroundPosition=((id-2)%3)*50+'% '+Math.floor((id-2)/3)*100+'%'
         elem('b',r.name,card).style.color=r.accent
         elem('small',r.title,card)
       }
@@ -374,7 +376,7 @@ function handle(action){
     case 'pause':return Phone.change('walk',+!state.walk)
     case 'hide':return Phone.mode('pet')
     case 'chat':return Phone.mode('chat')
-    case 'switch':return selectRole(reader?2+(role-1)%6:1-role)
+    case 'switch':return selectRole(reader?2+(role-1)%readers.length:1-role)
     case 'next':return nextTopic()
     case 'ask':send(reader.scenes[topic].question);return nextTopic()
     case 'calc':return send('打开计算器')

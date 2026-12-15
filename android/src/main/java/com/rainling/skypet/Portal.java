@@ -98,7 +98,7 @@ final class Portal {
     @JavascriptInterface public void change(String key,int value){
         SharedPreferences.Editor edit=prefs.edit();
         switch(key){
-            case "role": if(value<0||value>7)return;edit.putInt(key,value);generation++;busy=false;break;
+            case "role": if(value<0||value>8)return;edit.putInt(key,value);generation++;busy=false;break;
             case "size":edit.putInt(key,Math.max(60,Math.min(200,value)));break;
             case "gap":edit.putInt(key,Math.max(5,Math.min(300,value)));break;
             case "walk":case "auto":edit.putBoolean(key,value!=0);break;

@@ -6,7 +6,7 @@ new vm.Script(source('src/main/assets/app.js'))
 const ctx=vm.createContext({})
 vm.runInContext(source('shared/logic.js'),ctx)
 const roles=vm.runInContext('readers',ctx)
-assert.equal(roles.length,6)
+assert.equal(roles.length,7)
 roles.forEach((r,i)=>{
   assert.equal(r.scenes.length,7)
   for(const s of r.scenes){
@@ -62,7 +62,13 @@ actor.x=1
 actor.dropped()
 for(let i=0;i<13;i++)actor.tick(50,300,108,true,false)
 assert.ok(actor.x<1&&actor.mirror)
+for(let step=0;step<16;step++){
+  actor.cycle=step/16
+  assert.equal(actor.guestFrame(false,true),8+(16-step)%16)
+  assert.equal(actor.guestFrame(false,false),8+step)
+}
+assert.equal(ctx.guestAction('右眼。'),'special')
 for (const [words,action] of Object.entries({'晚安':'nap','陪你':'heart','占卜':'special','成功':'cheer','放松':'stretch','你好':'wave'})){
   assert.equal(ctx.guestAction(words),action)
 }
-console.log('PASS  motion, six atlases, taps, drag, 16 walk frames, speech reactions, 42 topics, commands, calculator')
+console.log('PASS  motion, seven atlases, taps, drag, 16 walk frames, speech reactions, 49 topics, commands, calculator')

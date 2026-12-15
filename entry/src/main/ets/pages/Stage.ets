@@ -66,6 +66,7 @@ export struct Stage {
       case 2: return $r('app.media.guest_2')
       case 3: return $r('app.media.guest_3')
       case 4: return $r('app.media.guest_4')
+      case 6: return $r('app.media.guest_6')
       default: return $r('app.media.guest_5')
     }
   }
@@ -91,9 +92,9 @@ export struct Stage {
     if (this.roaming && this.motion.walking) step(this.motion.x)
     this.last = now
     this.frame = this.motion.frame
-    if (this.reader >= 0) this.guest = this.motion.guestFrame(this.roaming && this.dragging)
+    if (this.reader >= 0) this.guest = this.motion.guestFrame(this.roaming && this.dragging, this.reader === 6)
     if (this.whale && this.motion.walking) this.cycle = this.motion.cycle
-    this.flip = this.motion.mirror
+    this.flip = this.reader !== 6 && this.motion.mirror
     this.left = this.roaming ? 0 : Math.round(distance * this.motion.x)
   }
 

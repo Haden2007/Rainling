@@ -270,8 +270,8 @@ assert.equal(rect.y+rect.h,feet)
 assert.equal(state.get('calcHost'),'')
 console.log('PASS  resize from 60% to 200%, center and baseline, rescaled chat bounds')
 const cast=call('readers')
-assert.equal(cast.length,6)
-assert.equal(new Set(cast.map(r=>r.name)).size,6)
+assert.equal(cast.length,7)
+assert.equal(new Set(cast.map(r=>r.name)).size,7)
 for (let i=0;i<cast.length;i++) {
   state.set('reader',i)
   context.enterVoice(i)
@@ -317,17 +317,17 @@ await context.send('千锻要敲一千下吗？')
 assert.match(state.get('speech'),/质变/)
 await context.send('然后呢')
 assert.match(state.get('speech'),/沉银/)
-for(const [i,text,pattern] of [[0,'娜儿是谁',/妹妹/],[1,'娜儿是谁',/都曾是我/],[1,'娜儿打赌谁赢了',/认了输/],[1,'打赌时娜儿赢了吗',/认了输/],[1,'万兽台为什么降价',/联邦/],[2,'你就是愚者吗',/谁/],[3,'苏茜会说话吗',/用得着开口/],[4,'你怎么看克莱恩',/主角/],[5,'小乌鸦是谁',/阿蒙/]]) {
+for(const [i,text,pattern] of [[0,'娜儿是谁',/妹妹/],[1,'娜儿是谁',/都曾是我/],[1,'娜儿打赌谁赢了',/认了输/],[1,'打赌时娜儿赢了吗',/认了输/],[1,'万兽台为什么降价',/联邦/],[2,'你就是愚者吗',/谁/],[3,'苏茜会说话吗',/用得着开口/],[4,'你怎么看克莱恩',/主角/],[5,'小乌鸦是谁',/阿蒙/],[6,'眼镜戴在哪边',/右眼/],[6,'哪个是你的分身',/阿蒙/]]) {
   assert.match(context.readerReply(i,text,0),pattern,text)
 }
-for(const [i,question] of ['你亲生爸爸是谁','蓝轩宇在哪','你是格尔曼吗','世界先生是谁','星星先生你好','你现在是三合一吗'].entries()){
+for(const [i,question] of ['你亲生爸爸是谁','蓝轩宇在哪','你是格尔曼吗','世界先生是谁','星星先生你好','你现在是三合一吗','你成神之后呢'].entries()){
   assert.equal(context.readerReply(i,question,0),cast[i].unknown)
   assert.ok(context.readerSystem(i,question).includes('未经历'))
 }
-console.log('PASS  42 topic pairs, context-specific prompts, six chronology checks, private identities, idle voices')
+console.log('PASS  49 topic pairs, context-specific prompts, seven chronology checks, private identities, idle voices')
 await context.send('今天有点累')
 assert.equal(state.get('speech'),cast[0].comfort)
-console.log('PASS  six character voices, scene boundaries, profile-aware offline answers, per-role history, service reset')
+console.log('PASS  seven character voices, scene boundaries, profile-aware offline answers, per-role history, service reset')
 
 
 
