@@ -1,3 +1,4 @@
+import { tr } from './Language'
 import { common, Want, wantConstant } from '@kit.AbilityKit'
 import { batteryInfo, BusinessError, emitter } from '@kit.BasicServicesKit'
 import { askLuna, online } from './Luna'
@@ -124,5 +125,6 @@ export async function runDevice(steps: string[], valid: () => boolean): Promise<
     }
     break
   }
-  return done.join('，')
+  const en=AppStorage.get<boolean>('english')===true
+  return done.map((result:string)=>tr(result,en)).join(en?'. ':'，')
 }

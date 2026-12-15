@@ -5,7 +5,7 @@ import { preferences } from '@kit.ArkData'
 import { sheetRows } from './Motion'
 import { enterVoice } from './Chat'
 import { loadChoices, replaceLeader } from './Choices'
-import { readers } from './Readers'
+import { mobileReader } from './MobileCast'
 
 let prefs: preferences.Preferences | undefined
 let directory: string = ''
@@ -20,11 +20,13 @@ export function loadSkin(ctx: common.UIAbilityContext): void {
     prefs = preferences.getPreferencesSync(ctx, { name: 'costumes' })
     AppStorage.setOrCreate('uniform', prefs.getSync('uniform', 0) as number)
     AppStorage.setOrCreate('petPercent', prefs.getSync('petPercent', 100) as number)
-    AppStorage.setOrCreate('walkGap', prefs.getSync('walkGap', 45) as number)
+    const oldGap = prefs.getSync('walkGap',60) as number
+    AppStorage.setOrCreate('stillSeconds',prefs.getSync('stillSeconds',String(oldGap)) as string)
     AppStorage.setOrCreate('aiWalk', prefs.getSync('aiWalk', false) as boolean)
+    AppStorage.setOrCreate('english',prefs.getSync('english',false) as boolean)
     const reader = prefs.getSync('reader', -1) as number
-    if (reader >= 0 && reader < readers.length) switchReader(reader)
-    else switchPet(prefs.getSync('whaleActive', false) as boolean)
+    if (mobileReader(reader)) switchReader(reader)
+    else switchPet(reader < 0 && (prefs.getSync('whaleActive', false) as boolean))
     loadChoices(prefs)
   } catch (_) { switchPet(false) }
 }
@@ -45,11 +47,12 @@ export function saveSize(percent: number): void {
   } catch (_) {}
 }
 
-export function setPace(gap: number, ai: boolean): void {
-  AppStorage.setOrCreate('walkGap', gap)
+export function setPace(gap: string, ai: boolean): void {
+  if(!/^[1-9][0-9]*$/.test(gap))return
+  AppStorage.setOrCreate('stillSeconds', gap)
   AppStorage.setOrCreate('aiWalk', ai)
   try {
-    prefs?.putSync('walkGap', gap)
+    prefs?.putSync('stillSeconds', gap)
     prefs?.putSync('aiWalk', ai)
     prefs?.flushSync()
   } catch (_) {}
@@ -80,7 +83,7 @@ export function switchPet(whale: boolean): void {
 }
 
 export function switchReader(index: number): void {
-  if (!Number.isInteger(index) || index < 0 || index >= readers.length) return
+  if (!mobileReader(index)) return
   replaceLeader(index+2)
   AppStorage.setOrCreate('reader', index)
   try {

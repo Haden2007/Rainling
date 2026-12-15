@@ -1,8 +1,10 @@
+import { tr } from '../core/Language'
 import { calculate, formulaText, pressKey } from '../core/Arithmetic'
 import { refreshPanel } from '../core/Roam'
 
 @Component
 export struct PadCalc {
+  @StorageLink('english') english:boolean=false
   @StorageLink('formula') formula: string = ''
   @StorageLink('calcHost') host: string = ''
   @State finished: boolean = false
@@ -19,10 +21,10 @@ export struct PadCalc {
   build() {
     Column({ space: 6 }) {
       Row({ space: 5 }) {
-        Text('桌宠计算器').fontSize(15).fontWeight(FontWeight.Bold).fontColor('#372B57')
+        Text(tr('桌宠计算器',this.english)).fontSize(15).fontWeight(FontWeight.Bold).fontColor('#372B57')
         Blank()
         ForEach(['C','⌫','返回'], (key: string) => {
-          Button(key).height(32).width(key === '返回' ? 52 : 36).padding(0).fontSize(14)
+          Button(tr(key,this.english)).height(32).width(key === '返回' ? 52 : 36).padding(0).fontSize(14)
             .backgroundColor('#EDE7FB').fontColor('#543B94')
             .onClick(() => { if (key === '返回') this.close(); else this.press(key) })
         })
@@ -30,7 +32,7 @@ export struct PadCalc {
       Column() {
         Text(formulaText(this.formula) || '0').fontSize(15).fontColor('#655E76')
           .maxLines(1).ellipsisMode(EllipsisMode.START).textOverflow({ overflow: TextOverflow.Ellipsis })
-        Text(this.formula ? calculate(this.formula) : '0').fontSize(24).fontColor('#32274D')
+        Text(tr(this.formula ? calculate(this.formula) : '0',this.english)).fontSize(24).fontColor('#32274D')
           .maxLines(1).minFontSize(14).maxFontSize(24).fontWeight(FontWeight.Medium)
       }.width('100%').height(60).alignItems(HorizontalAlign.End).padding({ right: 10, left: 8 })
         .justifyContent(FlexAlign.Center).backgroundColor('#F5F2FC').borderRadius(12)

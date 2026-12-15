@@ -1,5 +1,20 @@
 // Atlas indices 0–2 are neutral, blink, wave. 3–8 are the stroll, 9–11 are additional poses.
 export class Motion {
+  // Platforms that need long naps opt in before constructing their cast.
+  static minimumSleepMs: number = 0
+  // One minimum across walking, idle gestures and desktop routes on mobile.
+  // Zero leaves desktop clients and standalone previews on their original pacing.
+  static stillSeconds: number = 0
+  private quietMs: number = 0
+  readyToAct(): boolean {
+    return !Motion.stillSeconds || (!this.walking && !this.pose && this.quietMs >= Motion.stillSeconds * 1000)
+  }
+  autoReact(action: string): void {
+    if (this.readyToAct()) this.react(action)
+  }
+  sleeping(): boolean {
+    return Motion.minimumSleepMs > 0 && (this.pose === 'nap' || this.pose === 'rest')
+  }
   x: number = 0.5
   direction: number = 1
   frame: number = 0
@@ -36,21 +51,68 @@ export class Motion {
     if (this.pose === 'nap' || this.pose === 'rest') return 48 + Math.floor(this.phase / 255) % 8
     const row = this.pose === 'special' ? 9 : this.pose === 'wave' ? 3 : this.pose === 'heart' ? 4 :
       this.pose === 'stretch' ? 5 : this.pose === 'cheer' ? 7 : 0
+    // Two complete swings, starting and ending at the same wrist angle.
+    if (row === 3) return 24 + Math.round((1950 - this.pause) * 16 / 1950) % 8
     if (row) return row * 8 + Math.floor((1950 - this.pause) / 122) % 8
     return this.closed > 0 ? 7 : Math.floor(this.phase / 325) % 7
   }
 
+  // Pair coordinates relative to the pet, in design pixels, shared across renderers.
+  partner:number=0
+  clasp:number=0
+  hug:number=0
+  pace:number=0
+  private watchedUntil:number=0
+  private pointX:number=0
+  private pointY:number=0
+  look(x:number,y:number):void {
+    if(!Number.isFinite(x)||!Number.isFinite(y))return
+    this.pointX=Math.max(-1,Math.min(1,(x-.5)*4))
+    this.pointY=Math.max(-1,Math.min(1,(y-.32)*3))
+    this.watchedUntil=this.phase+1650
+  }
+  looking():boolean{return this.phase<this.watchedUntil}
+  gazeX():number{return this.pointX}
+  gazeY():number{return this.pointY}
+  private voiceAt:number=0
+  private sentence:string=''
+  say(text:string):void {
+    this.sentence=text.trim().slice(0,160)
+    this.voiceAt=this.phase
+  }
+  speaking():boolean {return this.phase-this.voiceAt<this.sentence.length*95}
+  together(distance:number=0,clasp:number=0,embrace:number=0,pace:number=0):void {
+    this.partner=distance;this.clasp=clasp;this.hug=embrace;this.pace=pace
+  }
+  articulation():number {
+    const ms=this.phase-this.voiceAt
+    const n=Math.floor(ms/95)
+    if(!this.sentence||n>=this.sentence.length||/[，。！？,.!?…\s]/.test(this.sentence[n]))return 0
+    return (.65+.35*Math.sin(n*1.6)) * Math.sin(Math.PI*(ms/95-n))
+  }
+  clockSeconds():number { return this.phase/1000 }
+  currentPose():string { return this.pose }
+  eyesClosed():boolean { return this.closed>0 }
+  poseProgress():number { return Math.max(0,Math.min(1,1-this.pause/1950)) }
+
   wave(): void { this.react('wave') }
 
   react(action: string): void {
+    this.quietMs = 0
+    if (Motion.stillSeconds) this.bout = 0
     this.walking = false
+    this.sentence=''
     this.pose = action
     this.pause = action === 'walk' ? 0 : action === 'rest' ? 4800 : action === 'nap' ? 3500 : 1950
+    if (this.sleeping()) this.pause = Math.max(this.pause, Motion.minimumSleepMs)
     this.mood = 18000
     this.travelled = 0
   }
 
   dropped(): void {
+    this.quietMs = 0
+    this.walking = false
+    this.sentence=''
     this.pause = 550
     this.pose = ''
     this.resting = false
@@ -64,7 +126,7 @@ export class Motion {
     if (this.pose === 'nap' || this.pose === 'rest') {
       if (custom) return 0
       if (this.pause < 440) return 11
-      return this.pause > 3100 && this.pose === 'nap' ? 1 : 10
+      return this.pause > Math.max(3500, Motion.minimumSleepMs) - 400 && this.pose === 'nap' ? 1 : 10
     }
     if (this.pose === 'heart' || this.pose === 'stretch' || this.pose === 'cheer' || this.pose === 'wave') {
       const elapsed = 1950 - this.pause
@@ -86,10 +148,15 @@ export class Motion {
       this.closed = 145
       this.blinkWait = 2350 + Math.random() * 2050
     }
+    if (Motion.stillSeconds) {
+      if (this.walking || this.pose) this.quietMs = 0
+      else this.quietMs += dt
+    }
     this.pause = Math.max(0, this.pause - dt)
     if (this.pause === 0) this.pose = ''
-    if (roaming) this.mood -= dt
-    if (this.mood <= 0 && this.pause === 0) {
+    const ready = this.readyToAct()
+    if (roaming && (!Motion.stillSeconds || this.walking)) this.mood -= dt
+    if (this.mood <= 0 && this.pause === 0 && ready && (!Motion.stillSeconds || roaming)) {
       this.react(Math.random() < 0.5 ? 'nap' : Math.random() < 0.5 ? 'wave' : 'stretch')
       this.mood = 19000 + Math.random() * 18000
     }
@@ -97,7 +164,7 @@ export class Motion {
       this.sinceStop += dt
       if (this.sinceStop >= gapSeconds * 1000) this.resting = false
     }
-    this.walking = roaming && !this.resting && this.pause === 0 && track > 3 && side > 0
+    this.walking = roaming && (this.walking || ready) && !this.resting && this.pause === 0 && track > 3 && side > 0
     if (this.walking) {
       // One cycle covers 0.40 body heights. Legs stop when position stops.
       this.bout += dt
@@ -127,6 +194,7 @@ export class Motion {
     this.walking = false
     this.travelled = 0
     this.bout = 0
+    this.quietMs = 0
     this.resting = true
     this.sinceStop = 0
   }
@@ -134,6 +202,11 @@ export class Motion {
 
 // Keep the dialogue in character without putting control tokens in their speech.
 export function guestAction(text: string): string {
+  if (/good night|sleep well|sweet dreams|bedtime/i.test(text)) return 'nap'
+  if (/take a break|relax|rest a little|take a rest/i.test(text)) return 'stretch'
+  if (/love you|miss you|care about you|here for you|hug|sit with you/i.test(text)) return 'heart'
+  if (/well done|you did it|congratulations|great job/i.test(text)) return 'cheer'
+  if (/forg(e|ing)|goldlight|soul beast|pendulum|divination|susie|detective|poem|amon\b|raven|monocle|sefirah castle/i.test(text)) return 'special'
   if (/晚安|睡觉|做个好梦|困了|打盹/.test(text)) return 'nap'
   if (/休息|放松|歇会|伸懒腰/.test(text)) return 'stretch'
   if (/没事的|陪你|抱抱|喜欢|想念|在乎|心疼/.test(text)) return 'heart'

@@ -1,3 +1,7 @@
+import { costume } from '../core/Friends'
+import { RigCanvas } from './RigCanvas'
+import { Skeleton, rigged } from '../core/Skeleton'
+import { tr } from '../core/Language'
 import { Playground } from '../core/Playground'
 import { SwingSeat } from './SwingSeat'
 import { updatePlay, updateGroup, dropLead, track, progress, step } from '../core/Roam'
@@ -6,6 +10,17 @@ import { greet } from '../core/Chat'
 
 @Component
 export struct Stage {
+  @StorageLink('bones') @Watch('sync') bones:boolean=true
+  @Prop @Watch('tryAction') trial:string=''
+  @State parts:number[][]=[]
+  private rig:Skeleton=new Skeleton()
+  private tryAction():void{if(this.previewSize&&this.trial)this.motion.react(this.trial.split(':')[0])}
+  private rigSlot():number{return this.reader<0&&this.rows!==3?-1:costume(this.reader>=0?this.reader+2:(this.whale?1:0),this.uniform)}
+  @Prop @Watch('trackLook') gaze:string=''
+  private trackLook():void{
+    const xy=this.gaze.split(',')
+    this.motion.look(Number(xy[0]),Number(xy[1]))
+  }
   @Prop roaming: boolean = false
   @Prop previewSize: boolean = false
   @StorageLink('reader') @Watch('newCast') reader: number = -1
@@ -19,10 +34,11 @@ export struct Stage {
   @Prop @Watch('sync') live: boolean = true
   @StorageLink('petSide') @Watch('alignPet') petSide: number = 108
   private alignPet(): void { if (this.roaming) this.motion.x = progress() }
-  @StorageLink('walkGap') gap: number = 45
+  @StorageLink('stillSeconds') gap: string = '60'
   @StorageLink('aiWalk') aiWalk: boolean = false
   @StorageLink('aiGap') aiGap: number = 0
-  @StorageLink('uniform') uniform: number = 0
+  @StorageLink('uniform') @Watch('sync') uniform: number = 0
+  private wasAsleep:boolean=false
   private held: boolean = false
   @StorageLink('walk') walk: boolean = true
   @StorageLink('skin') skin: string = ''
@@ -30,6 +46,7 @@ export struct Stage {
   @StorageLink('whale') whale: boolean = false
   @StorageLink('touchPose') @Watch('tapPose') touchPose: number = 0
   @StorageLink('pressed') pressed: boolean = false
+  @StorageLink('manualDesk') manualDesk:string=''
   private play:Playground=new Playground()
   private resumeAt:number=0
   @State angle:number=0
@@ -45,25 +62,12 @@ export struct Stage {
   private timer: number = -1
   private last: number = 0
 
-  private castAtlas(): Resource {
-    if (this.reader < 0) return this.whale ? $r('app.media.guest_8') : $r('app.media.guest_7')
-    if (this.reader === 0 && this.uniform === 1) return $r('app.media.guest_9')
-    if (this.reader === 0 && this.uniform === 2) return $r('app.media.guest_10')
-    switch (this.reader) {
-      case 0: return $r('app.media.guest_0')
-      case 1: return $r('app.media.guest_1')
-      case 2: return $r('app.media.guest_2')
-      case 3: return $r('app.media.guest_3')
-      case 4: return $r('app.media.guest_4')
-      case 7: return $r('app.media.guest_11')
-      case 6: return $r('app.media.guest_6')
-      default: return $r('app.media.guest_5')
-    }
-  }
   private respond(): void {
     const action = AppStorage.get<string>('action') || 'wave'
+    if(AppStorage.get<boolean>('proactive')&&(this.motion.sleeping()||!this.motion.readyToAct()))return
     if (action === 'touch') this.motion.tap(true)
     else this.motion.react(action)
+    if(action!=='rest')this.motion.say(AppStorage.get<string>('speech')||'')
   }
 
   private update(): void {
@@ -79,15 +83,27 @@ export struct Stage {
       if(this.dragging)this.play.release()
       this.held = this.dragging
     }
-    const meeting=this.roaming&&updateGroup(now-this.last,this.motion,this.dragging||this.pressed,this.walk,this.aiWalk&&this.aiGap?this.aiGap:this.gap,this.play.phase!=='')
-    const playing=this.roaming&&!this.dragging&&now>=this.resumeAt&&updatePlay(this.play,now-this.last,this.motion,
-      this.pressed||meeting||!!AppStorage.get<boolean>('busy'),this.walk,this.aiWalk&&this.aiGap?this.aiGap:this.gap)
+    const asleep=this.motion.sleeping()
+    if(asleep)this.play.release()
+    if(this.roaming&&asleep!==this.wasAsleep){
+      this.wasAsleep=asleep
+      AppStorage.setOrCreate('petAsleep',asleep)
+    }
+    const delay=Math.max(Number(this.gap)||60,this.aiWalk?this.aiGap:0)
+    Motion.stillSeconds=delay
+    const meeting=this.roaming&&updateGroup(now-this.last,this.motion,this.dragging||this.pressed,this.walk,delay,asleep||this.play.phase!=='')
+    this.play.acrobatics=this.bones&&rigged(this.rigSlot())
+    const playing=this.roaming&&!asleep&&!this.dragging&&now>=this.resumeAt&&updatePlay(this.play,now-this.last,this.motion,
+      this.pressed||meeting||!!AppStorage.get<boolean>('busy'),this.walk,delay)
     this.angle=playing?this.play.angle:0
     this.swing=playing&&this.play.phase==='swing'
-    this.motion.tick(now - this.last, distance, this.side, !playing&&!meeting&&this.walk && !this.previewSize && (!this.roaming || (!this.dragging && !this.expanded && !this.pressed)), this.reader < 0 && this.rows !== 3, this.aiWalk && this.aiGap ? this.aiGap : this.gap)
-    if (this.roaming && this.motion.walking) step(this.motion.x)
+    this.motion.tick(now - this.last, distance, this.side, !playing&&!meeting&&this.walk && this.manualDesk!=='mark' && !this.previewSize && (!this.roaming || (!this.dragging && !this.expanded && !this.pressed)), this.reader < 0 && this.rows !== 3, delay)
+    if (this.roaming && (this.motion.walking||this.motion.partner!==0)) step(this.motion.x)
     this.last = now
     this.frame = this.motion.frame
+    const slot=this.rigSlot()
+    if(this.bones&&rigged(slot))this.parts=playing&&this.play.phase?this.rig.play(slot,this.motion,this.play):this.rig.solve(slot,this.motion,this.roaming&&this.dragging)
+    else if(this.parts.length)this.parts=[]
     this.guest = playing ? this.play.frame : this.motion.guestFrame(this.roaming && this.dragging)
     this.left = this.roaming ? 0 : Math.round(distance * this.motion.x)
   }
@@ -97,7 +113,7 @@ export struct Stage {
     if (this.live) {
       this.last = Date.now()
       this.update()
-      this.timer = setInterval(() => this.update(), 50)
+      this.timer = setInterval(() => this.update(), this.bones&&rigged(this.rigSlot())?(this.roaming?33:17):50)
     }
   }
 
@@ -106,7 +122,7 @@ export struct Stage {
     this.timer = -1
   }
   aboutToAppear(): void { if (this.roaming) this.motion.x = progress(); this.sync() }
-  aboutToDisappear(): void { this.stop() }
+  aboutToDisappear(): void { this.stop();if(this.roaming)AppStorage.setOrCreate('petAsleep',false) }
 
   build() {
     Stack({ alignContent: Alignment.BottomStart }) {
@@ -116,9 +132,7 @@ export struct Stage {
         if(this.swing){ SwingSeat({ side:this.side }) }
         Stack({alignContent:Alignment.TopStart}){
         if (this.reader >= 0 || this.rows === 3) {
-          Image(this.castAtlas()).objectFit(ImageFit.Fill)
-            .width(this.side * 8).height(this.side * 16)
-            .position({ x: -(this.guest % 8) * this.side, y: -Math.floor(this.guest / 8) * this.side })
+          RigCanvas({side:this.side,slot:this.rigSlot(),parts:this.parts,frame:this.guest})
         } else {
           Image(this.skin).objectFit(ImageFit.Fill)
             .width(this.side * 8 * 192 / 208).height(this.side * this.rows)
@@ -132,6 +146,12 @@ export struct Stage {
       .rotate({angle:this.angle,centerX:'50%',centerY:this.swing?'0%':'50%'})
       .width(this.reader >= 0 || this.rows === 3 ? this.side : this.side * 192 / 208).height(this.side).clip(true)
       .translate({ x: this.left, y: 0 })
+      .onTouch((event:TouchEvent)=>{
+        const p=event.changedTouches[0]
+        if(!this.roaming&&p&&this.side>0&&event.type!==TouchType.Cancel){
+          this.motion.look(p.x/this.side,p.y/this.side)
+        }
+      })
       .onClick(() => { if (!this.roaming) { greet(); if (this.reader < 0) this.motion.tap(this.rows === 3) } }).accessibilityText('和桌宠打招呼')
     }
     .width('100%').height('100%').clip(true)
@@ -145,6 +165,7 @@ export struct Stage {
 
 @Component
 export struct Composer {
+  @StorageLink('english') english:boolean=false
   @Prop small: boolean = false
   @StorageLink('busy') busy: boolean = false
   @StorageLink('reader') @Watch('discardText') reader: number = -1
@@ -164,7 +185,7 @@ export struct Composer {
 
   build() {
     Row({ space: 6 }) {
-      TextInput({ text: this.text, placeholder: this.small ? '聊一聊' : '说点什么…' })
+      TextInput({ text: this.text, placeholder: tr(this.small ? '聊一聊' : '说点什么…',this.english) })
         .layoutWeight(1).height(this.small ? 40 : 44).backgroundColor('#FFFFFF')
         .fontColor('#322747').placeholderColor('#88819A').fontSize(15)
         .padding({ left: this.small ? 12 : 16, right: 5 }).maxLength(1500)
@@ -178,7 +199,7 @@ export struct Composer {
       Button('↑').fontSize(this.small ? 21 : 24).fontColor(Color.White)
         .width(this.small ? 40 : 44).height(this.small ? 40 : 44).padding(0)
         .backgroundColor('#6852B7').enabled(!this.busy && this.text.trim().length > 0)
-        .onClick(() => this.submit()).accessibilityText('发送')
+        .onClick(() => this.submit()).accessibilityText(tr('发送',this.english))
     }.width('100%')
   }
 }

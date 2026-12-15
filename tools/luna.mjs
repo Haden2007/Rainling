@@ -47,8 +47,8 @@ function conversation(messages) {
   // Bound old dialogue separately so a long local profile always reaches Luna intact.
   const [first,...rest]=messages
   if(first?.role!=='system'||typeof first.content!=='string'||!first.content.trim())throw Error('Missing local character')
-  const turns=rest.slice(-11).filter(m=>m.role==='user'||m.role==='assistant')
-  return [{role:'system',content:first.content},...turns.map(m=>({role:m.role,content:String(m.content).slice(0,2200)}))]
+  const turns=rest.slice(-121).filter(m=>m.role==='user'||m.role==='assistant')
+  return [{role:'system',content:first.content},...turns.map(m=>({role:m.role,content:String(m.content).slice(0,24000)}))]
 }
 async function talk(messages) {
   const content=conversation(messages)

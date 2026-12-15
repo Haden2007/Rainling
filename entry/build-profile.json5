@@ -1,1 +1,9 @@
-{"apiType":"stageMode","targets":[{"name":"default"}]}
+{
+  "apiType":"stageMode",
+  "buildOption":{"resOptions":{"ignoreResourcePattern":[
+    "**/bones_2.png","**/bones_3.png","**/bones_4.png","**/bones_5.png","**/bones_6.png",
+    "**/guest_2.webp","**/guest_3.webp","**/guest_4.webp","**/guest_5.webp","**/guest_6.webp",
+    "**/amon.png","**/bookplate.png"
+  ]}},
+  "targets":[{"name":"default"}]
+}

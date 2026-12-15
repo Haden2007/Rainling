@@ -13,21 +13,23 @@ import java.io.*;
 public class Main extends Activity {
     Portal ui;
     boolean pending,awaitingDesktop;
+    private boolean opening,askingNotifications;
     private int desktopAttempt;
     void requestDesktop(){
         if(isFinishing()||isDestroyed())return;
         if(Desktop.connected!=null){ui.change("play",1);return;}
+        boolean english=ui.prefs.getBoolean("english",false);
         new AlertDialog.Builder(this)
-            .setTitle("开启桌面互动？")
-            .setMessage("桌宠需要识别桌面图标和文件夹的位置，才能攀爬、跳跃和荡秋千。位置仅在本机处理。\n\n请在无障碍设置中只开启「Rainling · 桌面互动」。普通散步和聊天无需开启。")
-            .setNegativeButton("取消",null)
-            .setPositiveButton("去设置",(dialog,which)->{
+            .setTitle(english?"Enable icon play?":"开启桌面互动？")
+            .setMessage(english?"Rainling uses Home screen icon and folder positions for climbing, jumping and swinging. Positions stay on your device. Enable only Rainling · 桌面互动 under Accessibility. Walking and chatting do not require this permission.":"桌宠需要识别桌面图标和文件夹的位置，才能攀爬、跳跃和荡秋千。位置仅在本机处理。\n\n请在无障碍设置中只开启「Rainling · 桌面互动」。普通散步和聊天无需开启。")
+            .setNegativeButton(english?"Cancel":"取消",null)
+            .setPositiveButton(english?"Settings":"去设置",(dialog,which)->{
                 try{
                     awaitingDesktop=true;
                     startActivity(new Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS));
                 }catch(ActivityNotFoundException e){
                     awaitingDesktop=false;
-                    Toast.makeText(this,"请手动打开系统无障碍设置",Toast.LENGTH_SHORT).show();
+                    Toast.makeText(this,english?"Open Accessibility in system settings":"请手动打开系统无障碍设置",Toast.LENGTH_SHORT).show();
                 }
             }).show();
     }
@@ -36,15 +38,19 @@ public class Main extends Activity {
         if(attempt!=desktopAttempt||isFinishing()||isDestroyed())return;
         if(Desktop.connected!=null){ui.change("play",1);return;}
         if(retries>0)Portal.main.postDelayed(()->finishDesktop(attempt,retries-1),150);
-        else Toast.makeText(this,"未开启桌面互动，仍可正常散步和聊天",Toast.LENGTH_SHORT).show();
+        else Toast.makeText(this,ui.prefs.getBoolean("english",false)?"Icon play is off. Walking and chatting are still available.":"未开启桌面互动，仍可正常散步和聊天",Toast.LENGTH_SHORT).show();
     }
     protected void onSaveInstanceState(Bundle out){
         out.putBoolean("awaitingDesktop",awaitingDesktop);
+        out.putBoolean("pendingOverlay",pending);
+        out.putBoolean("opening",opening);
         super.onSaveInstanceState(out);
     }
     int skinSlot;
     protected void onCreate(Bundle state) {
         super.onCreate(state);
+        pending=state!=null&&state.getBoolean("pendingOverlay");
+        opening=BuildConfig.MASCOTS_ONLY&&(state==null||state.getBoolean("opening"));
         awaitingDesktop=state!=null&&state.getBoolean("awaitingDesktop");
         FrameLayout frame = new FrameLayout(this);
         setContentView(frame);
@@ -54,6 +60,7 @@ public class Main extends Activity {
             v.setPadding(pad.left,pad.top,pad.right,pad.bottom);
             return WindowInsets.CONSUMED;
         });
+        Vault.installDefault(this,getSharedPreferences("pet",0));
         ui=new Portal(this,this,null);
         if(android.os.Build.VERSION.SDK_INT>=33){
             getOnBackInvokedDispatcher().registerOnBackInvokedCallback(
@@ -62,20 +69,64 @@ public class Main extends Activity {
         frame.addView(ui.web);
         if(android.os.Build.VERSION.SDK_INT>=33 && !getSharedPreferences("pet",0).getBoolean("asked",false)){
             getSharedPreferences("pet",0).edit().putBoolean("asked",true).apply();
+            askingNotifications=true;
             requestPermissions(new String[]{android.Manifest.permission.POST_NOTIFICATIONS},4);
         }
     }
+    @Override public void onRequestPermissionsResult(int code,String[] permissions,int[] results){
+        super.onRequestPermissionsResult(code,permissions,results);
+        if(code==4){
+            askingNotifications=false;
+            if(ui!=null&&ui.visible)showOnOpen();
+        }
+    }
+    @Override protected void onRestart(){
+        super.onRestart();
+        if(BuildConfig.MASCOTS_ONLY&&!pending&&!awaitingDesktop)opening=true;
+    }
+    @Override protected void onNewIntent(Intent intent){
+        super.onNewIntent(intent);
+        if(BuildConfig.MASCOTS_ONLY&&Intent.ACTION_MAIN.equals(intent.getAction())&&!pending)opening=true;
+    }
+    private void showOnOpen(){
+        if(!opening||askingNotifications||isFinishing()||isDestroyed())return;
+        opening=false;
+        if(pending||Companion.live!=null||!ui.prefs.getBoolean("showOnOpen",true))return;
+        if(Settings.canDrawOverlays(this)){startPet();return;}
+        if(ui.prefs.getBoolean("overlayExplained",false))return;
+        boolean english=ui.prefs.getBoolean("english",false);
+        new AlertDialog.Builder(this)
+            .setTitle(english?"Show pets over other apps?":"让桌宠在桌面上散步？")
+            .setMessage(english?"Allow Rainling to display over other apps, then return here to show your pets. You can also do this later from the home page.":"请在系统设置中为 Rainling 允许「显示在其他应用上层」或「悬浮窗」，返回后桌宠会自动出现。也可以稍后在首页点「放到桌面散步」。")
+            .setNegativeButton(english?"Not now":"暂不",null)
+            .setPositiveButton(english?"Settings":"去设置",(dialog,which)->requestOverlay())
+            .show();
+        ui.prefs.edit().putBoolean("overlayExplained",true).apply();
+    }
+    private void requestOverlay(){
+        pending=true;
+        try{
+            startActivity(new Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION,Uri.parse("package:"+getPackageName())));
+        }catch(ActivityNotFoundException|SecurityException e){
+            pending=false;
+            Toast.makeText(this,ui.prefs.getBoolean("english",false)?"Allow Rainling to display over other apps in Settings":"请在系统设置中允许 Rainling 显示悬浮窗",Toast.LENGTH_LONG).show();
+        }
+    }
+    private void startPet(){
+        if(Companion.live==null)startForegroundService(new Intent(this,Companion.class));
+    }
     void toggle(){
         if(Companion.live!=null){stopService(new Intent(this,Companion.class));return;}
-        if(!Settings.canDrawOverlays(this)){
-            pending=true;
-            startActivity(new Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION,Uri.parse("package:"+getPackageName())));
-        }else startForegroundService(new Intent(this,Companion.class));
+        if(Settings.canDrawOverlays(this))startPet();else requestOverlay();
     }
     protected void onResume(){
         super.onResume();
         if(awaitingDesktop){awaitingDesktop=false;finishDesktop(++desktopAttempt,10);}
-        if(pending){pending=false;if(Settings.canDrawOverlays(this))toggle();}
+        if(pending){
+            pending=false;
+            opening=false;
+            if(Settings.canDrawOverlays(this))startPet();
+        }else showOnOpen();
         if(ui!=null){ui.visible=true;ui.event("sync","");}
     }
     protected void onPause(){desktopAttempt++;if(ui!=null){ui.visible=false;ui.selecting(false);}super.onPause();}
@@ -100,6 +151,6 @@ public class Main extends Activity {
                 !("image/png".equals(opt.outMimeType)||"image/webp".equals(opt.outMimeType)))throw new IOException();
             if(!tmp.renameTo(new File(getFilesDir(),"skin"+skinSlot)))throw new IOException();
             Portal.all("skin","");
-        }catch(Exception e){tmp.delete();Toast.makeText(this,"请选择 1536×1872 或 1536×2288 的 PNG / WebP 图集",Toast.LENGTH_LONG).show();}
+        }catch(Exception e){tmp.delete();Toast.makeText(this,ui.prefs.getBoolean("english",false)?"Choose a 1536×1872 or 1536×2288 PNG / WebP sprite sheet":"请选择 1536×1872 或 1536×2288 的 PNG / WebP 图集",Toast.LENGTH_LONG).show();}
     }
 }

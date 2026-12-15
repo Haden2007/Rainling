@@ -1,9 +1,12 @@
+import { PlayProp } from './PlayProp'
+import { RigCanvas } from './RigCanvas'
 import { SwingSeat } from './SwingSeat'
 import { partyInput } from '../core/Party'
 
 @Entry(LocalStorage.getShared())
 @Component
 struct Partner {
+  @LocalStorageProp('parts') parts:number[][]=[]
   @LocalStorageProp('angle') angle:number=0
   @LocalStorageProp('swing') swing:boolean=false
   @LocalStorageProp('actor') actor:number=-1
@@ -17,23 +20,6 @@ struct Partner {
   private timer:number=-1
   private click:number=-1
   private moved:boolean=false
-  private sheet():Resource{
-    switch(this.atlas){
-      case 0:return $r('app.media.guest_0')
-      case 1:return $r('app.media.guest_1')
-      case 2:return $r('app.media.guest_2')
-      case 3:return $r('app.media.guest_3')
-      case 4:return $r('app.media.guest_4')
-      case 5:return $r('app.media.guest_5')
-      case 6:return $r('app.media.guest_6')
-      case 7:return $r('app.media.guest_7')
-      case 8:return $r('app.media.guest_8')
-      case 9:return $r('app.media.guest_9')
-      case 10:return $r('app.media.guest_10')
-      case 11:return $r('app.media.guest_11')
-      default:return $r('app.media.guest_0')
-    }
-  }
   private touch(e:TouchEvent):void{
     const p=e.changedTouches[0]
     if(e.type===TouchType.Down){
@@ -57,22 +43,14 @@ struct Partner {
   build(){
     Stack({alignContent:Alignment.TopStart}){
       if(this.actor < -1){
-        Column(){
-          ForEach(Array.from({length:64},(_:number,i:number)=>i), (i:number)=>{
-            Row().height(this.side*.058).width('100%').backgroundColor('#FFCC86').borderRadius(4)
-              .border({color:'#B45B4054',width:this.side*.013}).margin({top:this.side*.195,bottom:this.side*.197}).flexShrink(0)
-          })
-        }.width('100%').height('100%').clip(true)
-          .border({width:{left:this.side*.047,right:this.side*.047},color:'#DAE8AA62'})
+        PlayProp({shape:this.message})
       }else if(this.actor<0){
         Text(this.message).fontColor('#372B50').fontSize(14).lineHeight(20).padding({left:12,right:12,top:8,bottom:8})
           .width('100%').height('100%').backgroundColor('#FFFCFF').borderRadius(16).border({width:1,color:'#DCCFEC'})
       }else{
         if(this.swing){ SwingSeat({side:this.side}) }
         Stack({alignContent:Alignment.TopStart}){
-        Image(this.sheet()).objectFit(ImageFit.Fill).draggable(false)
-          .width(this.side*8).height(this.side*16)
-          .position({x:-(this.frame%8)*this.side,y:-Math.floor(this.frame/8)*this.side})
+          RigCanvas({slot:this.atlas,side:this.side,parts:this.parts,frame:this.frame})
         }.width('100%').height('100%').clip(true)
           .scale({x:this.swing?.74:1,y:this.swing?.74:1}).translate({y:this.swing?this.side*.015:0})
       }

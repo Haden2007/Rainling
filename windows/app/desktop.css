@@ -1,0 +1,4 @@
+*{box-sizing:border-box}body{margin:0;overflow:hidden;user-select:none;background:transparent}
+canvas{position:absolute;top:0;left:0;cursor:grab;touch-action:none}canvas:active{cursor:grabbing}
+.prop{pointer-events:none;z-index:-1}
+#bubble{position:absolute;max-width:280px;padding:11px 15px;color:#302b49;background:#fffdfbfa;border:1px solid #e1ddf8;box-shadow:0 3px 12px #23174c21;font:14px/1.55 "Segoe UI","Microsoft YaHei UI";border-radius:16px;pointer-events:none;overflow-wrap:anywhere;white-space:pre-wrap}

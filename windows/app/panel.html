@@ -1,0 +1,11 @@
+<!doctype html>
+<html lang="zh-CN"><head><meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self'; connect-src 'none'; base-uri 'none'; form-action 'none'">
+<title>Rainling</title><link rel="stylesheet" href="panel.css"></head><body>
+<header><div class="mark"></div>Rainling<span id="status"></span><button id="close" aria-label="Close">×</button></header>
+<nav><button data-page="chat"></button><button data-page="roles"></button><button data-page="settings"></button></nav>
+<main>
+<section id="chat"><div id="person"><i></i><div><b></b><small></small></div><button id="next"></button></div>
+<div id="messages"></div><form id="compose"><textarea id="input" rows="2" maxlength="1500"></textarea><button id="submit" aria-label="Send"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 20V4m-7 7 7-7 7 7"/></svg></button></form></section>
+<section id="roles" hidden></section><section id="settings" hidden></section></main>
+<script src="logic.js"></script><script src="panel.js"></script></body></html>

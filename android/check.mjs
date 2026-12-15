@@ -17,12 +17,81 @@ new vm.Script(source('src/main/assets/app.js'))
 }
 const ctx=vm.createContext({})
 vm.runInContext(source('shared/logic.js'),ctx)
+{
+  const {mobileRoles, mobileMask, nextMobileReader, mobileReader, Gathering, Motion}=vm.runInContext(
+      '({mobileRoles,mobileMask,nextMobileReader,mobileReader,Gathering,Motion})',ctx)
+  assert.deepEqual(Array.from(mobileRoles),[2,9,3,0,1])
+  assert.deepEqual([0,1,2,3,4,5,6,7].filter(mobileReader),[0,1,7])
+  assert.deepEqual([0,7,1].map(nextMobileReader),[7,1,0])
+  for(let lead=0;lead<10;lead++){
+    const group=new Gathering(mobileMask,false)
+    group.tick(100,lead,1023,800,400,100,300,400,false,false,45)
+    assert.deepEqual(Array.from(group.members,p=>p.id).sort(),[0,1,2,3,9])
+    assert.equal(group.lead,mobileRoles.includes(lead)?lead:0)
+  }
+  for(const lead of [2,9])for(const social of [false,true]){
+    const group=new Gathering(mobileMask,false),m=new Motion()
+    group.enabled=social;group.bones=true
+    for(let i=0;i<220;i++){
+      if(i===36)group.drop(lead)
+      group.tick(50,lead,1<<(11-lead),500,400,100,200,400,true,false,45)
+      if(group.request){
+        const ticket=group.ticket
+        const body=group.body('DeepSeek','deepseek-flash','')
+        assert.doesNotMatch(body,/pose:(hold|hug)/)
+        group.answer(ticket,'[pose:hug] 你好。')
+      }
+      group.drive(m)
+      assert.ok(!group.paired(2)&&!group.paired(9)&&!m.partner)
+      assert.ok(group.members.every(p=>!p.motion.clasp&&!p.motion.hug))
+    }
+    assert.equal(group.ticket>0,social)
+  }
+  assert.equal(ctx.guestAction('锻造'),'special')
+  assert.doesNotMatch(source('src/main/assets/app.js'),/pairToggle|PairPreview|双人预览/)
+  console.log('PASS mobile roster, old masks, solo gestures, encounters without paired animations')
+}
 const icons=readFileSync(new URL('shared/faces21.png',import.meta.url))
 assert.deepEqual([icons.readUInt32BE(16),icons.readUInt32BE(20)],[640,480])
 assert.deepEqual(Array.from({length:10},(_,id)=>ctx.costume(id,0)),[7,8,0,1,2,3,4,5,6,11])
 assert.deepEqual([1,2].map(n=>ctx.costume(2,n)),[9,10])
 const roles=vm.runInContext('readers',ctx)
 assert.equal(roles.length,8)
+{
+  const han=/[一-龥]/
+  assert.equal(ctx.spokenPart('[heart][gap:60] 这会儿在这儿歇会儿，娜儿也在。'),'现在在这里歇一下，娜儿也在。')
+  const words='娜儿、女儿、儿子、婴儿、儿童、孤儿、一块儿童手表、这儿子'
+  assert.equal(ctx.cleanSpeech(words),words)
+  for(const [i,r] of roles.entries()){
+    for(const scene of r.scenes){
+      const topic=ctx.englishTopic(scene.question)
+      assert.doesNotMatch(topic,han)
+      assert.doesNotMatch(ctx.enReply(i+2,topic,0),han)
+      assert.ok(ctx.readerSystem(i,topic)===ctx.readerSystem(i,scene.question),topic)
+    }
+  }
+  for(let i=0;i<10;i++){
+    assert.doesNotMatch(ctx.enGreeting(i),han)
+    assert.doesNotMatch(ctx.enTap(i,1),han)
+    for(const en of [false,true]){
+      for(const vendor of ['DeepSeek','OpenAI','Luna']){
+        const rule=ctx.speechRule(en)
+        const chat=JSON.parse(ctx.requestBody(vendor,'demo',[],'你好',i===1,true,i-2,'','温柔','',en))
+        const pair=JSON.parse(ctx.sceneBody(vendor,'demo',i,(i+1)%10,[],'温柔','','',en))
+        for(const payload of [chat,pair]){
+          const intro=payload.messages[0].content
+          assert.ok(intro.includes(rule)&&intro.includes(ctx.characterProfile(i)))
+          if(en)assert.ok(!intro.includes('一句自然中文'))
+        }
+      }
+    }
+  }
+  assert.equal(ctx.directPlan('Open calculator')[0],'calculator')
+  assert.equal(ctx.directPlan('Check battery')[0],'battery')
+  for(const s of ['do not open calculator','how to open settings','Open calculator?','constructor','Go home and open notes'])assert.equal(ctx.directPlan(s).length,0)
+  assert.equal(ctx.guestAction('Sweet dreams!'),'nap')
+  console.log('PASS  bilingual chat, 56 topics, 10 voices, 3 providers, name preservation, English commands')
+}
 roles.forEach((r,i)=>{
   assert.equal(r.scenes.length,7)
   for(const s of r.scenes){
@@ -64,6 +133,16 @@ for(const row of [9,4,3,5,6,7,9]){
     assert.equal(actor.walking,false)
   }
 }
+actor.wave()
+const wave = [actor.guestFrame(false)]
+for(let t=0;t<38;t++){
+  actor.tick(50,300,108,true,false)
+  const frame=actor.guestFrame(false)
+  if(frame!==wave.at(-1))wave.push(frame)
+}
+assert.deepEqual(wave,Array.from({length:17},(_,k)=>24+k%8))
+actor.tick(50,300,108,false,false)
+assert.ok(actor.guestFrame(false)<8)
 actor.dropped()
 const steps=new Set()
 for(let i=0;i<48;i++){
@@ -148,8 +227,8 @@ for(const pair of ['23','29','39','45','46','47','48','56','57','58','67','68','
 }
 console.log('PASS  four live turns, tool isolation, interruption, drag, cooldown, cross-book memory, all 13 same-book pairs')
 const limitTest=vm.runInContext('new Gathering()',ctx)
-for(let i=0;i<6;i++){
-  limitTest.continuous=i===5
+for(let i=0;i<18;i++){
+  limitTest.continuous=i>=5
   limitTest.tick(125000,2,512,300,650,100,100,650,false,false,45)
   assert.equal(limitTest.request,i!==4)
   limitTest.stop()
@@ -161,7 +240,7 @@ for(const size of [65,108,216]){
   assert.equal(party.members.length,10)
   assert.ok(party.members.every(p=>p.x>=0&&p.y>=0&&p.x<=360-size&&p.y<=790-size))
 }
-console.log('PASS  continuous option, four automatic encounters by default, all 10 characters at 60/100/200 percent')
+console.log('PASS  continuous encounters beyond four, opt-out restores cap, all 10 characters at 60/100/200 percent')
 
 const localNames=vm.runInContext('names',ctx)
 const profileTexts=[]
@@ -196,6 +275,113 @@ const transferred=conversation([{role:'system',content:identity},...Array.from({
 assert.equal(transferred.length,12)
 assert.equal(transferred[0].content,identity)
 console.log('PASS  10 app profiles, direct and encounter prompts invariant across 4 model configurations, full Luna system profile')
+for(const cue of ['[tilt]','[pose:tilt]','【pose：tilt】','[TILT]']){
+  assert.equal(ctx.rigAction(cue+' hi'),'tilt')
+  assert.equal(ctx.spokenPart(cue+' hi'),'hi')
+  const g=vm.runInContext('new Gathering()',ctx)
+  Object.assign(g,{bones:true,who:9,other:2,lead:9,turn:0,talking:true,pending:true,ticket:7})
+  assert.match(JSON.parse(g.body('DeepSeek','test','')).messages[0].content,/pose:tilt/)
+  g.answer(7,cue+' hi')
+  assert.equal(g.line,'hi')
+  assert.equal(g.replyAction,'tilt')
+}
+for(const bad of ['[pose:device]','[device:calculator]','hi [nod]','[pose:tilt:1000]']){
+  assert.equal(ctx.rigAction(bad),'')
+}
+for(const on of [true,false]){
+  const p=JSON.parse(ctx.requestBody('DeepSeek','demo',[],'hi',false,false,0,'','','',false,on))
+  assert.equal(p.messages[0].content.includes('[pose:nod]'),on)
+}
+console.log('PASS AI gesture allowlist, abbreviated actions, chat and encounter text separation')
 
 
 
+
+
+// Exercise the WebView's real draw, partner, and bubble paths without using a network or device.
+{
+  const ui = source('src/main/assets/app.js')
+  const section = (from,to) => {
+    const start = ui.indexOf(from), end = ui.indexOf(to,start+1)
+    assert.ok(start>=0 && end>start, from)
+    return ui.slice(start,end)
+  }
+  const frames=[], calls=[], shown=[], timers=new Map()
+  let contexts=0
+  const ink={clearRect(){},drawImage(){},save(){},restore(){},scale(){},rotate(){},translate(){}}
+  const element={set textContent(line){shown.push(line)}}
+  const room=vm.createContext({Phone:{paint:s=>frames.push(JSON.parse(s)),mode:m=>calls.push(m)},
+    ink,document:{createElement:()=>({getContext:()=>++contexts===1?ink:({...ink,drawImage:()=>calls.push('paint')})})},
+    $:()=>element,setTimeout:f=>{timers.set(1,f);return 1},clearTimeout:id=>timers.delete(id)})
+  vm.runInContext(source('shared/logic.js'),room)
+  vm.runInContext(source('src/main/assets/portrait.js'),room)
+  const run=s=>vm.runInContext(s,room)
+  run(`
+    let state={mask:mobileMask,role:0,bones:true,walk:false,gap:30,uniform:0,social:false,tastes:[]}
+    let stageMode='pet',role=0,mem={},art={},timer,held=false,pressing=false,side=108,trackWidth=850,lastPaint=''
+    const motion=new Motion(),nameOf=i=>names[i]
+  `+section('const canvas=document','document.body.classList')+
+     section('const rig=new Skeleton()', 'function loadArt()')+
+     section('function tile(', 'let parkPreview')+
+     section('function renderParts(', 'function renderPark(')+
+     section('function transformPlay(', 'function frame()')+
+     section('let pages=[]','function geometry('))
+  run("art={parts:{decoded:true,naturalWidth:2090},still:{decoded:false,naturalWidth:2048,naturalHeight:4096}};draw()")
+  const previous=calls.length
+  assert.ok(previous>0)
+  run("motion.react('heart');draw()")
+  assert.equal(calls.length,previous,'do not present an undecoded frame')
+  run("art.still.decoded=true;draw()")
+  assert.equal(calls.length,previous+1)
+  for(const mode of ['pet','chat','bubble','calc','pet']){
+    run("stageMode='"+mode+"';lastGroup='';updateGroup(32)")
+    assert.deepEqual(frames.at(-1).pets.map(p=>p[0]).sort(),[1,2,3,9])
+  }
+  run("role=2;stageMode='chat';updateGroup(32)")
+  assert.deepEqual(frames.at(-1).pets.map(p=>p[0]).sort(),[0,1,3,9])
+  assert.ok(JSON.stringify(frames.at(-1)).length<65536)
+  run("stageMode='bubble';pages=splitBubbles('今天好安静。要不要散步？我陪你！');nextBubble()")
+  for(let i=0;i<3;i++)timers.get(1)()
+  assert.deepEqual(shown,['今天好安静。','要不要散步？','我陪你！'])
+  assert.equal(calls.at(-1),'pet')
+  run("stopBubbles();pages=splitBubbles('Look up. Another star!');nextBubble();stageMode='chat';stopBubbles()")
+  assert.equal(timers.size,0)
+  assert.doesNotMatch(ui+source('src/main/assets/index.html')+source('shared/logic.js'),/StarArcade|arcadeOpen|小游戏/)
+  console.log('PASS  frame handoff, five pets across panels and focus changes, bubble replay and cancellation, no games')
+}
+{
+  const ui=source('src/main/assets/app.js')
+  const room=vm.createContext({})
+  vm.runInContext(source('shared/logic.js'),room)
+  vm.runInContext(ui.match(/^Motion\.minimumSleepMs=\d+$/m)[0],room)
+  const { Motion, Gathering, mobileMask }=vm.runInContext('({Motion,Gathering,mobileMask})',room)
+  for(const pose of ['nap','rest']){
+    const lead=new Motion()
+    lead.react(pose)
+    for(let i=0;i<119;i++){
+      lead.tick(100,500,108,true,false,5)
+      assert.equal(lead.walking,false)
+      assert.equal(lead.sleeping(),true)
+      assert.ok(lead.guestFrame(false)>=48 && lead.guestFrame(false)<56)
+    }
+    lead.tick(100,500,108,true,false,5)
+    assert.equal(lead.sleeping(),false)
+    lead.react(pose);lead.tap(true)
+    assert.equal(lead.sleeping(),false)
+    lead.react(pose);lead.dropped()
+    assert.equal(lead.sleeping(),false)
+  }
+  const group=new Gathering(mobileMask,false)
+  const advance=()=>group.tick(100,0,2,500,700,108,30,700,true,false,5)
+  advance()
+  const friend=group.find(1)
+  friend.motion.react('nap')
+  for(let i=0;i<119;i++){
+    advance()
+    assert.ok(friend.motion.sleeping())
+    assert.equal(group.talking,false)
+  }
+  advance()
+  assert.equal(friend.motion.sleeping(),false)
+  console.log('PASS  12-second sleep for leader and companions, deliberate wake-up by touch and drag')
+}

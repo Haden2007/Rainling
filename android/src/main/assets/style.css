@@ -39,7 +39,7 @@ small{font-size:12px;color:var(--faint);line-height:1.65}
 .message.me{margin-left:auto;background:var(--brand);color:white}
 .grid{display:grid;grid-template-columns:1fr 1fr;gap:10px}
 .card{padding:8px;display:flex;align-items:center;flex-direction:column;border:2px solid transparent;border-radius:19px}
-.card b{font-size:16px}.card i{width:104px;height:104px;background:url('bookplate.png') no-repeat;background-size:300% 200%}
+.card b{font-size:16px}.card i{width:104px;height:104px}
 #preview{display:grid;place-items:center;min-height:225px;position:relative;background:linear-gradient(var(--tint),#fff0df);border-radius:24px}
 #calculator{margin:auto;background:white;width:min(100%,400px);border-radius:21px;padding:10px;height:310px}
 #calculator button{background:#f0edf8;padding:7px 13px}
@@ -59,6 +59,9 @@ small{font-size:12px;color:var(--faint);line-height:1.65}
 .resizeBar span:first-child{margin-right:auto}.resizeBar span:last-child{margin-left:auto}
 #talk .line{justify-content:space-between;gap:0}
 #talk button{margin:0;color:var(--brand);font-size:13px;padding:5px 7px;background:none}
+#talk button[data-act=main]{background:var(--brand);color:white;border-radius:12px;padding:6px 8px;font-weight:600}
+#talk .line{flex-shrink:0;flex-wrap:wrap}
+#talk .resizeBar{touch-action:none;cursor:move}
 #talk button:last-child{color:#9f4561}
 #say{flex:1;min-height:0;overflow:auto;overflow-wrap:anywhere;white-space:pre-wrap;padding:8px 12px;font-size:16px;line-height:24px;background:white;border-radius:14px}
 #bubble{padding:12px 16px;height:calc(var(--extra) - 8px);overflow:hidden;line-height:20px;font-size:14px}
@@ -74,4 +77,45 @@ small{font-size:12px;color:var(--faint);line-height:1.65}
 .actor button:disabled{opacity:1;font-size:12px;color:var(--brand)}
 #body>label{display:flex;align-items:center;justify-content:space-between;padding:5px 0}
 #body>label input{margin:0}
+.apiBill{padding:16px;border-radius:20px;background:#fff;margin:0 0 16px;overflow-wrap:anywhere}
+.apiBill small,.apiBill strong,.apiBill b{display:block}
+.apiBill strong{font-size:21px;line-height:1.55}
+.billHead,.billLine,.billTabs,.billNums{display:flex;justify-content:space-between;align-items:center;gap:8px}
+.billHead button{flex-shrink:0;color:#5e47a7;background:#f0ecff;padding:8px 12px}
+.billTabs,.billNums,.billNote{margin-top:14px}
+.billTabs button,.billNums>div{flex:1;min-width:0}
+.billTabs button{background:#f6f4fb;color:var(--faint)}
+.billTabs .selected{background:#5e47a7;color:white}
+.apiBill h3{border-top:1px solid #eeeaf6;padding-top:12px}
+.billLine{margin-top:10px;font-size:13px}
+.billLine b{color:#5e47a7;text-align:right}
+.language{display:flex;align-items:center;gap:4px;background:white;border-radius:18px;margin:0 0 13px;padding:10px 12px}
+.language b{font-size:14px;margin-right:auto}
+.language button{padding:8px 12px;background:#f4f2fa}
+.language button.selected{background:var(--brand);color:white}
+:lang(en) #home .line button,:lang(en) #tabs button{font-size:13px;padding:8px 10px}
+:lang(en) #home .line{gap:5px}
+:lang(en) #topics button:first-child,:lang(en) .primary{white-space:normal}
+:lang(en) #tabs{gap:5px;font-size:13px}
+:lang(en) #talk button{font-size:12px;padding:5px 3px}
+:lang(en) #talk .line{flex-wrap:wrap}
+:lang(en) #home .line small{max-width:55%;text-align:right}
+:lang(en) .actor button{white-space:normal;font-size:13px;padding-left:3px;padding-right:3px}
+.rigActions{display:flex;gap:6px;margin-top:12px}
+.rigActions button{flex:1;padding:9px 3px;color:var(--brand);font-weight:600}
+.rigSetting{padding:12px 14px 14px;margin:12px 0;background:white;border-radius:18px}
+.rigSetting label{margin:0 0 5px;font-weight:600}
+#preview canvas[hidden]{display:none}
+#preview .pairStage{width:min(100%,334px);height:auto;bottom:9px;left:50%;transform:translateX(-50%)}
+#body>#pairToggle{margin-top:12px;height:42px}
 
+
+
+
+
+
+.relayPicker{display:flex;flex-wrap:wrap;align-items:center;gap:8px;padding:8px 0}
+.relayPicker select{min-width:0;width:100%;text-overflow:ellipsis}
+.relayPicker small{flex:1 1 130px;color:var(--faint);font-size:12px}
+.relayPicker small:empty{display:none}
+.relayPicker button{color:var(--brand);background:#eeebff;padding:9px 14px}

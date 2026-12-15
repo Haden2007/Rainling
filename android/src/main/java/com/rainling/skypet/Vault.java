@@ -15,6 +15,32 @@ import org.json.JSONObject;
 
 final class Vault {
     private static final String ALIAS="cloud-pet-v1";
+    static void installDefault(Context ctx,SharedPreferences prefs) {
+        importOnce(ctx,prefs,"DeepSeek","rainling_default","defaultImported");
+        if(Water555.enabled(ctx.getPackageName()))
+            importOnce(ctx,prefs,Water555.NAME,"rainling_relay","relayImported");
+    }
+    private static void importOnce(Context ctx,SharedPreferences prefs,String service,String resource,String flag){
+        if(prefs.getBoolean(flag,false))return;
+        int res=ctx.getResources().getIdentifier(resource,"raw",ctx.getPackageName());
+        if(res==0)return;
+        if(prefs.contains(service)){prefs.edit().putBoolean(flag,true).apply();return;}
+        byte[] tmp=new byte[256];
+        try(InputStream in=ctx.getResources().openRawResource(res)){
+            int n=in.read(tmp);
+            if(n<23||in.read()!=-1)throw new IOException();
+            String token=new String(tmp,0,n,StandardCharsets.US_ASCII);
+            boolean relay=Water555.NAME.equals(service);
+            if(relay)token=Water555.token(token);
+            else if(!token.matches("sk-[a-zA-Z0-9_-]{20,128}"))throw new IOException();
+            save(prefs,service,token);
+            SharedPreferences.Editor edit=prefs.edit().putBoolean(flag,true);
+            if(!relay&&!prefs.contains("provider"))edit.putString("provider","DeepSeek").putString("model","deepseek-flash");
+            edit.apply();
+        }catch(Exception ignored){
+            android.widget.Toast.makeText(ctx,"本机密钥未导入，请检查聊天设置",android.widget.Toast.LENGTH_SHORT).show();
+        }finally{java.util.Arrays.fill(tmp,(byte)0);}
+    }
     static synchronized SecretKey key() throws Exception {
         KeyStore ks=KeyStore.getInstance("AndroidKeyStore");
         ks.load(null);
@@ -39,18 +65,39 @@ final class Vault {
         return new String(c.doFinal(Base64.decode(parts[1],2)),StandardCharsets.UTF_8);
     }
     static String ask(Context ctx,SharedPreferences prefs,String provider,String body){
-        HttpsURLConnection http=null;
         try{
             if(provider.equals("Luna"))return luna(ctx,body);
+            if(Water555.NAME.equals(provider)){
+                if(!Water555.enabled(ctx.getPackageName()))return "403";
+                String result=exchange(Water555.BASE+"responses",Water555.token(load(prefs,provider)),Water555.request(body));
+                return Water555.normalize(result);
+            }
             String url=provider.equals("DeepSeek")?"https://api.deepseek.com/chat/completions":
                 provider.equals("OpenAI")?"https://api.openai.com/v1/chat/completions":null;
             if(url==null)return "0";
+            return exchange(url,load(prefs,provider),body);
+        }catch(Exception e){return "0";}
+    }
+    static String models(Context ctx,SharedPreferences prefs,String entered){
+        if(!Water555.enabled(ctx.getPackageName()))return "403";
+        try{
+            String key=Water555.token(entered.isEmpty()?load(prefs,Water555.NAME):entered);
+            return Water555.models(exchange(Water555.BASE+"models",key,null));
+        }catch(Exception ex){return "0";}
+    }
+    private static String exchange(String url,String key,String body){
+        HttpsURLConnection http=null;
+        try{
             http=(HttpsURLConnection)new URL(url).openConnection();
-            http.setRequestMethod("POST");http.setDoOutput(true);http.setUseCaches(false);
+            http.setRequestMethod(body==null?"GET":"POST");http.setUseCaches(false);
             http.setInstanceFollowRedirects(false);http.setConnectTimeout(12000);http.setReadTimeout(50000);
-            http.setRequestProperty("Content-Type","application/json");
-            http.setRequestProperty("Authorization","Bearer "+load(prefs,provider));
-            try(OutputStream stream=http.getOutputStream()){stream.write(body.getBytes(StandardCharsets.UTF_8));}
+            http.setRequestProperty("Authorization","Bearer "+key);
+            if(body!=null){
+                http.setDoOutput(true);
+                http.setRequestProperty("Content-Type","application/json");
+                if(url.equals(Water555.BASE+"responses"))http.setRequestProperty("Accept","text/event-stream, application/json");
+                try(OutputStream stream=http.getOutputStream()){stream.write(body.getBytes(StandardCharsets.UTF_8));}
+            }
             int status=http.getResponseCode();if(status!=200)return String.valueOf(status);
             try(InputStream in=http.getInputStream();ByteArrayOutputStream bytes=new ByteArrayOutputStream()){
                 byte[] buf=new byte[8192];int n;

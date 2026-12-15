@@ -2,17 +2,30 @@ import {readFileSync} from 'node:fs'
 import {stripTypeScriptTypes} from 'node:module'
 import {runInNewContext} from 'node:vm'
 import assert from 'node:assert/strict'
+import {iconBoxes,activeRequest} from './desktop.mjs'
+const realLayout=['[392,278][581,467]','[415,301][457,343]','[392,278][581,467]','[88,950][277,1139]','bad']
+assert.deepEqual(iconBoxes(realLayout.join('\n'),77),[[392,278,581,467],[88,950,277,1139]])
+assert.equal(activeRequest('4500 4000 77',7000),null)
+assert.equal(activeRequest('6900 4000 77',7000).side,77)
+assert.equal(activeRequest('6900',7000),null)
+const marks=readFileSync(new URL('../entry/src/main/ets/core/Landmarks.ts',import.meta.url),'utf8')
+const {markSpot,markedBoxes}=runInNewContext(stripTypeScriptTypes(marks).replace(/^export /gm,'')+';({markSpot,markedBoxes})')
+let data=markSpot('[]',139,134,365,814)
+data=markSpot(data,224,280,365,814)
+assert.equal(markedBoxes(data,365,814).length,2)
+assert.equal(markedBoxes(data,814,365).length,0)
+assert.equal(markedBoxes(markSpot(data,136,136,365,814),365,814).length,1)
 const raw=readFileSync(new URL('../entry/src/main/ets/core/Playground.ts',import.meta.url),'utf8')
 const {Playground,platforms}=runInNewContext(stripTypeScriptTypes(raw).replace(/^export /gm,'')+';({Playground,platforms})')
 // No helper queries without explicit consent, even with an older saved play setting.
 {
   const src=readFileSync(new URL('../entry/src/main/ets/core/Desk.ets',import.meta.url),'utf8')
   const flags=new Map([['floating','on'],['walk',true]])
-  const opened=new Set()
-  const fs={OpenMode:{},openSync:p=>{opened.add(p);return {fd:1}},writeSync(){},closeSync(){},
-    accessSync:p=>opened.has(p),unlinkSync:p=>opened.delete(p)}
+  const opened=new Map()
+  const fs={OpenMode:{},openSync:p=>({fd:p}),writeSync:(p,t)=>opened.set(p,t),closeSync(){},
+    accessSync:p=>opened.has(p),unlinkSync:p=>opened.delete(p),readTextSync:p=>opened.get(p)}
   const desk=runInNewContext(stripTypeScriptTypes(src.replace(/^import .*$/gm,'')).replace(/^export /gm,'')+
-    ';({initDesk,desktopIcons,nativeLayout})',{AppStorage:flags,fs,platforms})
+    ';({initDesk,desktopIcons,nativeLayout,nativeRequest})',{AppStorage:flags,fs,platforms,markedBoxes})
   desk.initDesk('cache')
   const tick=()=>desk.desktopIcons(3.5,366,810)
   tick();assert.equal(opened.size,0)
@@ -24,10 +37,28 @@ const {Playground,platforms}=runInNewContext(stripTypeScriptTypes(raw).replace(/
     flags.set(key,val);tick();assert.equal(opened.size,0)
     flags.set(key,old)
   }
+  flags.set('deskHelper',false)
   flags.set('desktopReady',true)
-  desk.nativeLayout([[88,272,277,461]])
-  assert.equal(tick().length,1);assert.equal(opened.size,0)
+  tick()
+  assert.ok(!opened.has('cache/desk.on'))
+  const id=desk.nativeRequest('cache')
+  assert.ok(id)
+  desk.nativeLayout('cache',id-1,[[88,272,277,461]])
+  assert.ok(!opened.has('cache/desk.native.boxes'))
+  desk.nativeLayout('cache',id,[[88,272,277,461]])
+  await new Promise(r=>setTimeout(r,260))
+  assert.equal(tick().length,1)
   flags.set('play',false);assert.equal(tick().length,0)
+  assert.equal(opened.size,0)
+  flags.set('play',true);flags.set('desktopReady',false);flags.set('manualDesk','mark')
+  flags.set('landmarks',data)
+  assert.equal(desk.desktopIcons(3.5,365,814).length,0)
+  flags.set('manualDesk','play')
+  assert.equal(desk.desktopIcons(3.5,365,814).length,2)
+  assert.equal(opened.size,0)
+  flags.set('front',true)
+  assert.equal(desk.desktopIcons(3.5,365,814).length,0)
+  console.log('PASS  offline marks, orientation, removal, no USB or accessibility requests')
   console.log('PASS  separate launcher opt-in, native service, helper opt-in and stop conditions')
 }
 const screen=platforms([[88,272,277,461],[393,272,582,461],[393,2496,582,2685],[698,2496,887,2685]],3.5,366,810)

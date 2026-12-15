@@ -5,6 +5,48 @@ buildscript {
 repositories { mavenCentral(); google() }
 apply plugin: 'com.android.application'
 
+// The optional two-mascot app must not touch either normal APK or its generated assets.
+def mascots = providers.gradleProperty('mascotsOnly').isPresent()
+if (mascots) layout.buildDirectory.set(layout.projectDirectory.dir('build/mascots'))
+def dualKeys = providers.gradleProperty('embedWater').isPresent()
+def relayDir = layout.buildDirectory.dir('privateRelay')
+def mascotAssets = layout.buildDirectory.dir('generated/mascotAssets')
+def prepareMascots = tasks.register('prepareMascots', Exec) {
+    inputs.files('mascots.mjs','sync.mjs',fileTree('src/main/assets'),fileTree('../entry/src/main/ets/core'))
+    inputs.files(fileTree('../entry/src/main/resources/base/media') {
+        include 'guest_7.webp','guest_8.webp','bones_7.png','bones_8.png','horizon.svg'
+    })
+    outputs.dir(mascotAssets)
+    commandLine 'node', 'mascots.mjs', mascotAssets.get().asFile
+}
+if (mascots) tasks.matching { it.name == 'preBuild' }.configureEach { dependsOn prepareMascots }
+
+// Older source trees may still have the pre-atlas artwork in shared/.
+def retiredAssets = ['dragon.png','dragon_steps.png','whale.png','whale_steps.png','bookplate.png','guyue.png','amon.png']
+def mobileSlots = mascots ? [7,8] : [0,1,7,8,9,10,11]
+(2..6).each { i -> retiredAssets.addAll(['bones_'+i+'.png','guest_'+i+'.webp']) }
+// Bound the bitmap decoded for the package preview and foreground notification.
+def iconDir = layout.buildDirectory.dir('generated/rainlingMipmap/res')
+def originalIcon = layout.projectDirectory.file('artwork/frost.png')
+def prepareIcon = tasks.register('prepareRainlingIcon') {
+    inputs.file(originalIcon)
+    outputs.dir(iconDir)
+    doLast {
+        def source = javax.imageio.ImageIO.read(originalIcon.asFile)
+        int edge = 432
+        def image = new java.awt.image.BufferedImage(edge, edge, java.awt.image.BufferedImage.TYPE_INT_ARGB)
+        def graphics = image.createGraphics()
+        try {
+            graphics.drawImage(source.getScaledInstance(edge, edge, java.awt.Image.SCALE_AREA_AVERAGING), 0, 0, null)
+        } finally {
+            graphics.dispose()
+        }
+        def result = iconDir.get().file('mipmap-nodpi/frost.png').asFile
+        result.parentFile.mkdirs()
+        if (!javax.imageio.ImageIO.write(image, 'png', result)) throw new GradleException('Cannot encode launcher icon')
+    }
+}
+tasks.matching { it.name == 'preBuild' }.configureEach { dependsOn prepareIcon }
 android {
     namespace 'com.rainling.skypet'
     compileSdk 37
@@ -12,8 +54,119 @@ android {
         applicationId 'com.rainling.skypet'
         minSdk 30
         targetSdk 35
-        versionCode 20302
-        versionName '2.3.2'
+        versionCode 20811
+        versionName '2.8.11'
+        buildConfigField 'boolean', 'MASCOTS_ONLY', mascots.toString()
+        buildConfigField 'boolean', 'WATER_ENABLED', (!mascots || dualKeys).toString()
     }
-    sourceSets.main.assets.srcDir('shared')
+    buildFeatures { resValues = true; buildConfig = true }
+    androidResources { ignoreAssetsPatterns.addAll(retiredAssets) }
+    buildTypes {
+        debug { resValue 'string','app_title','Rainling' }
+        release {
+            debuggable false
+            // Keep the signing identity for upgrades from the existing public APK.
+            signingConfig signingConfigs.debug
+            resValue 'string','app_title','Rainling'
+        }
+        personal {
+            debuggable false
+            applicationIdSuffix (mascots ? '.duo' : '.personal')
+            signingConfig signingConfigs.debug
+            resValue 'string','app_title', (mascots ? 'Rainling' : 'Rainling 自用')
+        }
+    }
+    sourceSets.personal.res.srcDir(layout.buildDirectory.dir('privateResources').get().asFile)
+    if(dualKeys) sourceSets.personal.res.srcDir(relayDir.get().asFile)
+    if(mascots) sourceSets.main.assets.setSrcDirs([mascotAssets.get().asFile])
+    else sourceSets.main.assets.srcDir('shared')
+    sourceSets.main.res.srcDir(iconDir.get().asFile)
+}
+
+// Keep the emulator's run-as build separate from the APK shared with phones.
+tasks.matching { it.name == 'assembleDebug' }.configureEach { dependsOn 'assembleRelease' }
+def privateRes = layout.buildDirectory.file('privateResources/raw/rainling_default.bin')
+def localKey = layout.projectDirectory.file('Private-Key.ps1').asFile
+def prepareKey = tasks.register('preparePersonalKey', Exec) {
+    commandLine 'powershell.exe','-NoProfile','-ExecutionPolicy','RemoteSigned','-File',localKey,'-OutputFile',privateRes.get().asFile
+}
+tasks.matching { it.name == 'prePersonalBuild' }.configureEach { dependsOn prepareKey }
+def relayRes = relayDir.get().file('raw/rainling_relay.bin').asFile
+if(dualKeys){
+    def prepareRelay = tasks.register('preparePersonalRelay', Exec) {
+        commandLine 'powershell.exe','-NoProfile','-ExecutionPolicy','RemoteSigned','-File',localKey,'-OutputFile',relayRes,'-Water'
+    }
+    tasks.matching { it.name == 'prePersonalBuild' }.configureEach { dependsOn prepareRelay }
+}
+def paired = !providers.gradleProperty('publicOnly').isPresent()
+def sdkDir = androidComponents.sdkComponents.sdkDirectory
+def toolsVersion = android.buildToolsVersion
+def javaRunner = new File(System.getProperty('java.home'), 'bin/java')
+def runner = providers
+def packages = mascots ? [personal:'Private/Rainling-Duo-Private.apk'] :
+    [release:'Rainling.apk',personal:'Private/Rainling-Private.apk']
+packages.each { kind,filename ->
+  def latestApk = layout.projectDirectory.file('../dist/Android/'+filename).asFile
+  def variantApk = layout.buildDirectory.file("outputs/apk/${kind}/${rootProject.name}-${kind}.apk")
+  tasks.matching { it.name == 'assemble'+kind.capitalize() }.configureEach {
+    if(kind == 'release' && paired) dependsOn 'assemblePersonal'
+    doLast {
+        def source = variantApk.get().asFile.toPath()
+        def target = latestApk.toPath()
+        def signer = sdkDir.get().file("build-tools/${toolsVersion}/lib/apksigner.jar").asFile
+        java.nio.file.Files.createDirectories(target.parent)
+        def staged = java.nio.file.Files.createTempFile(target.parent, '.Rainling-', '.tmp')
+        try {
+            java.nio.file.Files.copy(source, staged, java.nio.file.StandardCopyOption.REPLACE_EXISTING)
+            runner.exec {
+                commandLine javaRunner, '-jar', signer, 'verify', staged
+            }.result.get().assertNormalExitValue()
+            new java.util.zip.ZipFile(staged.toFile()).withCloseable { zip ->
+                retiredAssets.each { name ->
+                    if (zip.getEntry('assets/'+name)) throw new GradleException('Obsolete asset in APK: '+name)
+                }
+                def required = ['horizon.svg','logic.js','portrait.js','app.js','style.css','index.html']
+                if(!mascots) required.addAll(['faces21.png','suit_0.png','suit_1.png','suit_2.png'])
+                mobileSlots.each { i -> required.addAll(["bones_${i}.png","guest_${i}.webp"]) }
+                required.each { name ->
+                    if (!zip.getEntry('assets/'+name)) throw new GradleException('Missing asset in APK: '+name)
+                }
+                if(mascots) {
+                    def unexpected = zip.entries().find { part ->
+                        part.name.startsWith('assets/') && !required.any { it.toString()==part.name.substring(7) }
+                    }
+                    if(unexpected) throw new GradleException('Unexpected duo asset: '+unexpected.name)
+                }
+                def entry = zip.getEntry('res/raw/rainling_default.bin')
+                def relay = zip.getEntry('res/raw/rainling_relay.bin')
+                if(dualKeys && kind == 'personal'){
+                    // AAPT2 shortens raw resource paths in non-debug builds.
+                    def tokenBytes=relayRes.bytes
+                    if(!zip.entries().any { item -> item.name.startsWith('res/') && item.size==tokenBytes.length &&
+                            Arrays.equals(zip.getInputStream(item).bytes,tokenBytes) })
+                        throw new GradleException('Missing relay credential')
+                }else if(relay) throw new GradleException('Unexpected relay credential')
+                if(kind == 'personal') {
+                    def expected = privateRes.get().asFile.bytes
+                    def found = zip.entries().find { part -> part.name.startsWith('res/') && part.size == expected.length &&
+                            Arrays.equals(zip.getInputStream(part).bytes,expected) }
+                    if(!found)
+                        throw new GradleException('Private key resource missing or incorrect')
+                } else {
+                    if(entry) throw new GradleException('Private resource in public build')
+                    zip.entries().each { item ->
+                        if(!item.directory && (new String(zip.getInputStream(item).bytes, 'ISO-8859-1') =~ /(?:sk-|cgk_v1_)[A-Za-z0-9_-]{20,}/).find())
+                            throw new GradleException('Key found in public build')
+                    }
+                }
+            }
+            if (java.nio.file.Files.mismatch(source, staged) != -1L) throw new GradleException('APK verification failed')
+            java.nio.file.Files.move(staged, target, java.nio.file.StandardCopyOption.REPLACE_EXISTING,
+                    java.nio.file.StandardCopyOption.ATOMIC_MOVE)
+            logger.lifecycle("Verified Rainling APK: ${target.normalize()}")
+        } finally {
+            java.nio.file.Files.deleteIfExists(staged)
+        }
+    }
+  }
 }

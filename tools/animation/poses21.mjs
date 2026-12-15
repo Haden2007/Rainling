@@ -1,4 +1,5 @@
 import {createCanvas,Path2D} from '@napi-rs/canvas'
+import {waveHand} from './wave21.mjs'
 import {cells} from './cells21.mjs'
 import {blink,models} from './rig21.mjs'
 const effects=['#48b4ff','#aa6be2','#eaac37','#6fbd92','#71bbeb','#ff6534','#e9b556','#c985ed','#6de2ff','#54c4ff','#5bc9ff','#88ddf8']
@@ -28,11 +29,7 @@ export function gesture(id,row,k){
    if(row===4||row===9)turn(0,0,(row===4?.031:.019)*v)
    g.translate(-mid,-foot)
    if(row===3){
-     const [x,y]=models[id].hand
-     const right=[1,7,8,11].includes(id)
-     const path=right?'M'+(x-29)+' '+(y-50)+'h86v54l-49 13h-27Z':'M'+(x-51)+' '+(y-54)+'h81l-6 62h-41Z'
-     patch(path,true)
-     turn(x,y,.18*sin(2*a));patch(path)
+     waveHand(g,c,id,a)
    }else if(held){
      const hip=foot-(foot-top)*.27
      g.save();g.beginPath();g.rect(0,0,418,hip+4);g.clip();g.drawImage(c,0,0);g.restore()

@@ -1,3 +1,5 @@
+import { rigCue, rigText } from './Skeleton'
+import { speechRule, cleanSpeech, englishCommand } from './Language'
 import { readerSystem, characterProfile, expressionStyle } from './Readers'
 
 export const DEEP = 'DeepSeek'
@@ -41,15 +43,26 @@ interface Body {
   tools?: Tool[]
 }
 
-export function requestBody(provider: string, model: string, history: Message[], prompt: string, whale: boolean, chooseGap: boolean = false, reader: number = -1, proposal: string = '', taste: string = '', shared: string = ''): string {
+export function requestBody(provider: string, model: string, history: Message[], prompt: string, whale: boolean, chooseGap: boolean = false, reader: number = -1, proposal: string = '', taste: string = '', shared: string = '', english: boolean = false, bones:boolean=false, guide:string=''): string {
   const lastQuestion = history.length >= 2 && history[history.length - 2].role === 'user' ? history[history.length - 2].content : ''
-  const intro = new Message('system', reader >= 0 ? readerSystem(reader, prompt, lastQuestion) : characterProfile(whale?1:0) + '你是桌宠，聪明、俏皮、体贴，不自称看到了屏幕。用用户的语言回答。默认一两句短话，除非对方需要详细说明。避免 Markdown。按心情选择动作，在回复开头加一个动作标记：[wave] 挥手、[rest] 闭眼休息、[walk] 散步、[heart] 比心、[stretch] 伸懒腰、[cheer] 欢呼、[nap] 打盹。标记后必须有正文。设备操作由本地指令模块处理，禁止假称已执行操作，不要输出设备指令。' +
+  const intro = new Message('system', reader >= 0 ? readerSystem(reader, prompt, lastQuestion) : characterProfile(whale?1:0) + '你是桌宠，聪明、俏皮、体贴，不自称看到了屏幕。默认一两句短话，除非对方需要详细说明。避免 Markdown。按心情选择动作，在回复开头加一个动作标记：[wave] 挥手、[rest] 闭眼休息、[walk] 散步、[heart] 比心、[stretch] 伸懒腰、[cheer] 欢呼、[nap] 打盹。标记后必须有正文。设备操作由本地指令模块处理，禁止假称已执行操作，不要输出设备指令。' +
     (chooseGap ? '在动作后添加[gap:60]，用15到300之间的整数指定下次散步前的休息秒数。按对话气氛决定，专注时多休息，活泼时多走动。' : ''))
-  if(shared)history=[new Message('user',shared)].concat(history.slice(-9))
-  intro.content+=expressionStyle(taste)
+  if(!guide&&shared)history=[new Message('user',shared)].concat(history.slice(-9))
+  intro.content+=expressionStyle(taste)+speechRule(english)
+  if(guide){
+    intro.content=intro.content.replace('默认一两句短话，闲聊尽量在六十字以内，','').replace('默认一两句短话，除非对方需要详细说明。','')
+    if(bones&&reader<0){
+      const begin=intro.content.indexOf('按心情选择动作')
+      const end=intro.content.indexOf('设备操作由本地指令模块处理',begin)
+      if(begin>=0&&end>begin)intro.content=intro.content.slice(0,begin)+intro.content.slice(end)
+    }
+    intro.content+='\n'+guide
+    if(shared)prompt=shared+'\n以下才是用户本轮的消息：\n'+prompt
+  }
+  if(bones)intro.content=intro.content.replace('舞台动作、标签、','舞台动作、')+rigCue
   const body: Body = {
     model: model, stream: false,
-    messages: [intro].concat(history.slice(-10)).concat([new Message('user', prompt)])
+    messages: [intro].concat(guide?history:history.slice(-10)).concat([new Message('user', prompt)])
   }
   if (provider === DEEP) body.thinking = { type: 'disabled' }
   if (provider === DEEP && proposal && proposal === suggestedApp(prompt)) {
@@ -70,8 +83,9 @@ export function actionOf(text: string): string {
   return 'wave'
 }
 
-export function spokenPart(text: string): string {
-  return text.replace(/^\[(walk|rest|wave|heart|stretch|cheer|nap)\]\s*/, '').replace(/\[gap:\s*\d+\]/gi, '').replace(/^\[device:[^\]]*\]\s*/, '').trim() || '我在呢。'
+export function spokenPart(text: string, english: boolean = false): string {
+  const line = rigText(text).replace(/^\[(walk|rest|wave|heart|stretch|cheer|nap)\]\s*/, '').replace(/\[gap:\s*\d+\]/gi, '').replace(/^\[device:[^\]]*\]\s*/, '').trim()
+  return cleanSpeech(line) || (english ? 'I’m here.' : '我在呢。')
 }
 
 // Offer at most one argument-free application launch. No navigation tool is exposed.
@@ -173,6 +187,8 @@ function instruction(raw: string): string {
 
 export function directPlan(text: string): string[] {
   if (text.length > 128) return []
+  const command = englishCommand(text)
+  if (command) return [command]
   const parts = text.replace(/\s/g, '').replace(/[。！!？?]+$/, '')
     .replace(/^(小龙娘|鲸鱼娘|霜星|蓝汐|唐舞麟|古月娜|克莱恩|奥黛丽|伦纳德|梅迪奇|deepseek)[，,]?/i, '')
     .split(/[，,、。；;]*(?:然后再?|并且|接着|并|再)[，,、。；;]*|[，,、。；;]+/)

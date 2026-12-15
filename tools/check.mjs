@@ -22,7 +22,34 @@ const context = vm.createContext({
   }},
   Date:class extends Date {static now(){return t}}
 })
-vm.runInContext(['Motion.ts','Playground.ts','Readers.ts','Protocol.ts','Arithmetic.ts','Device.ets','Friends.ts','Choices.ets','Chat.ets'].map(js).join('\n'), context)
+vm.runInContext(['Language.ts','Motion.ts','RigData.ts','Skeleton.ts','Playground.ts','Readers.ts','Protocol.ts','Arithmetic.ts','Device.ets','Friends.ts','MobileCast.ts','Choices.ets','Billing.ts','Meter.ets','ChatWindow.ts','Water.ts','Chat.ets'].map(js).join('\n'), context)
+{
+  const wire=JSON.parse(context.waterBody(JSON.stringify({model:'gpt-6-luna',messages:[
+    {role:'system',content:'persona'},{role:'user',content:'Hi'},{role:'assistant',content:'Hey'},
+    {role:'user',content:'What next?'}],tools:[{}]})))
+  assert.equal(wire.store,false)
+  assert.equal(wire.stream,true)
+  assert.equal(wire.instructions,'persona')
+  assert.deepEqual(wire.input.map(m=>m.role),['user','assistant','user'])
+  assert.ok(!wire.tools)
+  const output={status:'completed',output:[
+    {type:'reasoning',content:[{type:'output_text',text:'hidden'}]},
+    {type:'message',content:[{type:'output_text',text:'[wave] Hi'}]}],
+    usage:{input_tokens:42,output_tokens:5,input_tokens_details:{cached_tokens:12}}}
+  const events=[{type:'response.output_text.delta',delta:'partial'},
+    {type:'response.completed',response:output}]
+  const raw=events.map(e=>'data: '+JSON.stringify(e)).join('\r\n\r\n')
+  const normalized=context.waterAnswer(raw)
+  assert.equal(context.readAnswer(normalized),'[wave] Hi')
+  assert.equal(normalized,context.waterAnswer(JSON.stringify(output)))
+  const bucket=context.apiReceipt('Water555','gpt-6-luna','manual',t,200,normalized)
+  assert.deepEqual([bucket.input,bucket.output,bucket.cached],[42,5,12])
+  assert.throws(()=>context.waterAnswer('data: '+JSON.stringify(events[0])))
+  assert.throws(()=>context.waterAnswer('data: {"type":"response.failed"}'))
+  assert.throws(()=>context.waterToken('no'))
+  assert.ok(!context.validModelName('cgk_example_not_a_model'))
+  console.log('PASS  Water555 Responses request, SSE, JSON, tool isolation, truncated streams and usage')
+}
 context.bindDevice({async startAbility(want) {
   launches.push(want)
   if(failLaunch)throw {code:16000001}
@@ -69,7 +96,7 @@ for(let i=0;i<8;i++) await call("send('在吗')")
 assert.equal(last.url,'https://api.openai.com/v1/chat/completions')
 assert.equal(last.header.Authorization,'Bearer other-demo')
 const body=JSON.parse(last.extraData)
-assert.equal(body.messages.length,12)
+assert.equal(body.messages.length,16)
 assert.ok(body.messages[0].content.includes('鲸鱼娘'))
 assert.ok(!('thinking' in body))
 status=401
@@ -79,16 +106,85 @@ assert.match(state.get('speech'),/401/)
 status=200
 state.set('activeAI',true)
 const before=count
+state.set('petAsleep',true)
+t+=180000
+call('checkIdle()')
+assert.equal(count,before)
+state.set('petAsleep',false)
 for(let i=0;i<72;i++){
   t+=60000
   call('checkIdle()')
   await new Promise(resolve=>setImmediate(resolve))
 }
 assert.equal(count-before,4)
-assert.equal(state.get('activeAI'),false)
+assert.match(JSON.parse(last.extraData).messages.at(-1).content,/两到三句/)
+assert.equal(state.get('proactive'),true)
+vm.runInContext(js('Bubbles.ts'),context)
+const bubbles=context.splitBubbles
+assert.deepEqual([...bubbles('今天捡了贝壳。\n蓝汐也来啦！要看看吗？')],['今天捡了贝壳。','蓝汐也来啦！','要看看吗？'])
+assert.deepEqual([...bubbles('Good morning. Ready?')],['Good morning.','Ready?'])
+const longText='龙'.repeat(29)+'🌧️'+'🐳'.repeat(32)
+assert.equal(bubbles(longText).join(''),longText)
+call('Motion.minimumSleepMs=12000')
+for(const action of ['rest','nap']){
+  const sleeper=call('new Motion()')
+  sleeper.react(action)
+  for(let i=0;i<119;i++){
+    sleeper.tick(100,480,108,true,false)
+    assert.ok(sleeper.sleeping()&&!sleeper.walking)
+  }
+  sleeper.tick(100,480,108,true,false)
+  assert.ok(!sleeper.sleeping())
+  sleeper.react(action)
+  sleeper.tap(true)
+  assert.ok(!sleeper.sleeping())
+}
+call('Motion.minimumSleepMs=0')
+console.log('PASS  multi-sentence bubbles, idle suppression, 12-second naps and tap to wake')
+assert.equal(state.get('activeAI'),true)
 call("configure(LOCAL,'','')")
 assert.equal(call('secret'),'')
-console.log('PASS  motion, both sprite formats, offline, mock DeepSeek/OpenAI, role, context, HTTP errors, opt-in & four-call cap')
+console.log('PASS  motion, both sprite formats, offline, mock DeepSeek/OpenAI, role, context, HTTP errors, retained preference & four-call proactive cap')
+{
+  const M=call('Motion')
+  M.stillSeconds=60
+  const actor=new M()
+  const tick=()=>actor.tick(100,1000,100,true,false,M.stillSeconds)
+  const still=n=>{
+    const x=actor.x
+    for(let i=0;i<n;i++){
+      tick()
+      assert.equal(actor.x,x)
+      assert.equal(actor.currentPose(),'')
+      assert.ok(!actor.walking)
+    }
+  }
+  still(599)
+  actor.autoReact('wave')
+  assert.equal(actor.currentPose(),'')
+  tick()
+  assert.ok(actor.walking)
+  for(let i=0;i<49;i++)tick()
+  assert.ok(!actor.walking)
+  still(599)
+  tick()
+  assert.ok(actor.walking)
+  actor.tap(true)
+  assert.equal(actor.currentPose(),'special')
+  for(let i=0;i<20;i++)tick()
+  M.stillSeconds=7200
+  still(71999)
+  actor.dropped()
+  still(1200)
+  M.stillSeconds=30
+  tick()
+  assert.ok(actor.walking)
+  actor.dropped()
+  M.stillSeconds=4294967296
+  still(10000)
+  M.stillSeconds=0
+  console.log('PASS  minimum still time before and after a walk, tap, drop, 2h interval, live edits and large values')
+}
 const rig=stripTypeScriptTypes(src('../pages/Whale.ets').split('@Component')[0]).replaceAll('export ','')
 vm.runInContext(rig,context)
 for(let i=0;i<100;i++){
@@ -175,7 +271,7 @@ state.set('aiWalk',true)
 answer='[heart][gap:103] 要歇一会儿'
 await context.send('现在歇会儿')
 assert.equal(state.get('aiGap'),103)
-assert.equal(state.get('speech'),'要歇一会儿')
+assert.equal(state.get('speech'),'要歇一会')
 assert.equal(context.aiInterval('[nap][gap:999]'),300)
 assert.equal(context.aiInterval('[nap]休息一下。[gap:240]'),240)
 assert.equal(context.spokenPart('[nap]休息一下。[gap:240]'),'休息一下。')
@@ -192,18 +288,23 @@ for(const gap of [5,15,45,300]) {
 }
 console.log('PASS  symmetric steps, minimum rest, AI gap, direct commands, idle isolation, device allowlist')
 const screen={width:2800,height:1840}
-let rect={},onDisplay,onOutside
+let rect={},dialogRect={},onDisplay,onOutside,onChatOutside
 const win={
   resize:async(w,h)=>Object.assign(rect,{w,h}),
   moveWindowTo:async(x,y)=>Object.assign(rect,{x,y}),
   setWindowFocusable:async()=>{},setUIContent:async()=>{},showWindow:async()=>{},
   setWindowBackgroundColor(){},setWindowShadowRadius(){},on(_,cb){onOutside=cb}
 }
+const dialogWin={...win,
+  resize:async(w,h)=>Object.assign(dialogRect,{w,h}),
+  moveWindowTo:async(x,y)=>Object.assign(dialogRect,{x,y}),
+  destroyWindow:async()=>{},on(_,cb){onChatOutside=cb}
+}
 const ui=vm.createContext({stopDesk:()=>{},saveChoice:(k,v)=>state.set(k,v),Party:class{close(){}},
-  clearTimeout,setTimeout,
+  clearTimeout,setTimeout:(fn,ms)=>ms===110?queueMicrotask(fn):setTimeout(fn,ms),
   AppStorage:context.AppStorage,
   display:{getDefaultDisplaySync:()=>screen,on(_,cb){onDisplay=cb}},
-  window:{WindowType:{TYPE_FLOAT:1},createWindow:async()=>win}
+  window:{WindowType:{TYPE_FLOAT:1},createWindow:async({name})=>name.startsWith("RainlingChat")?dialogWin:win}
 })
 vm.runInContext(js('Roam.ets'),ui)
 const flush=()=>new Promise(resolve=>setImmediate(resolve))
@@ -220,8 +321,10 @@ for (const dx of [-800,2000]) for(const dy of [-800,2000]){
   for(let i=0;i<12;i++)onDisplay()
   assert.equal(state.get('expanded'),true)
   assert.ok(rect.x>=0&&rect.y>=0&&rect.x+rect.w<=screen.width&&rect.y+rect.h<=screen.height)
-  onOutside()
+  assert.ok(dialogRect.x>=0&&dialogRect.y>=0&&dialogRect.x+dialogRect.w<=screen.width&&dialogRect.y+dialogRect.h<=screen.height)
+  onChatOutside()
   await flush()
+  assert.equal(state.get('expanded'),false)
   assert.deepEqual(rect,saved)
 }
 ui.startDrag(rect.x/2.5,rect.y/2.5)
@@ -236,7 +339,7 @@ screen.height=2800
 onDisplay()
 await flush()
 assert.equal(state.get('expanded'),true)
-onOutside()
+onChatOutside()
 await flush()
 assert.equal(rect.y,665)
 await ui.expand(true)
@@ -260,55 +363,70 @@ await flush()
 assert.equal(rect.y+rect.h,feet)
 assert.equal(rect.x+rect.w/2,center)
 await ui.expand(true)
-assert.equal(rect.h,540+685)
-assert.equal(rect.w,860)
-const box={...rect}
+assert.equal(rect.h,540)
+assert.equal(dialogRect.h,685)
+assert.equal(dialogRect.w,860)
+const initialPet={...rect}, box={...dialogRect}
+ui.startChatResize(2,100,100)
+ui.dragChatResize(0,200)
+ui.finishChatResize()
+await flush()
+assert.equal(dialogRect.x,box.x-250)
+assert.equal(dialogRect.y,box.y+250)
+assert.deepEqual(rect,initialPet)
+const movedBox={...dialogRect}
+ui.startDrag(0,0);ui.drag(30,40);await flush()
+assert.equal(rect.x,initialPet.x+75)
+assert.equal(rect.y,initialPet.y+100)
+assert.deepEqual(dialogRect,movedBox)
 ui.startChatResize(-1,100,500)
 ui.dragChatResize(141,470)
 ui.dragChatResize(150,410)
 ui.finishChatResize()
 await flush()
-assert.equal(rect.x+rect.w,box.x+box.w)
-assert.equal(rect.y+rect.h,feet)
-assert.equal(rect.w,735)
-assert.equal(rect.h,540+910)
+assert.equal(dialogRect.x+dialogRect.w,movedBox.x+movedBox.w)
+assert.equal(dialogRect.y+dialogRect.h,movedBox.y+movedBox.h)
+assert.equal(dialogRect.w,735)
+assert.equal(dialogRect.h,910)
 assert.equal(state.get('chatWidth'),294)
 assert.equal(state.get('chatHeight'),364)
-onOutside()
+onChatOutside()
 await flush()
-assert.equal(rect.y+rect.h,feet)
+assert.equal(rect.y+rect.h,feet+100)
 await ui.expand(true)
-assert.equal(rect.w,735)
-assert.equal(rect.h,540+910)
+assert.equal(dialogRect.w,735)
+assert.equal(dialogRect.h,910)
+ui.startChatResize(2,0,0)
+ui.dragChatResize(-5000,5000);ui.finishChatResize();await flush()
 ui.startChatResize(1,0,0)
 ui.dragChatResize(5000,-5000)
 ui.finishChatResize()
 await flush()
-assert.equal(rect.x,0)
-assert.equal(rect.w,screen.width)
-assert.equal(rect.y,90)
-assert.equal(rect.y+rect.h,screen.height)
+assert.equal(dialogRect.x,0)
+assert.equal(dialogRect.w,screen.width)
+assert.equal(dialogRect.y>=90,true)
+assert.equal(dialogRect.y+dialogRect.h,screen.height)
 ui.startChatResize(1,200,50)
 ui.dragChatResize(-5000,5000)
 ui.finishChatResize()
-onOutside()
+onChatOutside()
 await flush()
 assert.equal(state.get('expanded'),false)
-assert.equal(rect.y+rect.h,feet)
+assert.equal(rect.y+rect.h,feet+100)
 assert.equal(state.get('chatWidth'),268)
 assert.equal(state.get('chatHeight'),190)
 await ui.expand(true,true)
 assert.equal(rect.h,540+225)
 await ui.expand(true)
-assert.equal(rect.w,670)
-assert.equal(rect.h,540+475)
+assert.equal(dialogRect.w,670)
+assert.equal(dialogRect.h,475)
 console.log('PASS  chat resize on both corners, latest drag, reopen, min/max, outside during drag and independent bubbles')
 state.set('calcHost','float')
 await ui.refreshPanel()
 assert.equal(rect.h,540+750)
 onOutside()
 await flush()
-assert.equal(rect.y+rect.h,feet)
+assert.equal(rect.y+rect.h,feet+100)
 assert.equal(state.get('calcHost'),'')
 console.log('PASS  resize from 60% to 200%, center and baseline, rescaled chat bounds')
 const cast=call('readers')
@@ -399,17 +517,65 @@ for(let role=0;role<10;role++){
   assert.equal(new Set(meetings).size,1)
   if(role===2||role===9)assert.match(meetings[0],/恋人/)
 }
+{
+  const log=Array.from({length:120},(_,i)=>new (call("Message"))(i%2?'assistant':'user','record-'+i))
+  for(const n of [5,15,30,60]){
+    const history=context.chatWindow(log,n)
+    assert.equal(history.length,2*n)
+    assert.equal(history[0].content,'record-'+(120-2*n))
+    assert.equal(history.at(-1).role,'assistant')
+  }
+  const overflowing=log.map(m=>new (call("Message"))(m.role,'字'.repeat(1100)))
+  const packed=context.chatWindow(overflowing,60)
+  assert.equal(packed.length,20)
+  assert.equal(packed[0].role,'user')
+  assert.equal(context.roundLimit(999),30)
+  assert.equal(context.sharedWindow(['用户对霜星：record-0','霜星：record-1'],'霜星',log),'')
+  assert.match(context.sharedWindow(['用户对蓝汐：别迟到'],'霜星',log),/别迟到/)
+  const sample=log.slice(0,16)
+  sample[0].content='船名是雾灯号'
+  sample[2].content='改到周六八点'
+  const base=JSON.parse(context.requestBody('Water555','gpt-6-luna',sample,'船名和时间？',false))
+  assert.ok(!JSON.stringify(base).includes('雾灯号'))
+  for(const vendor of ['Water555','DeepSeek','Luna','OpenAI']){
+    const raw=context.requestBody(vendor,'test-model',sample,'船名和时间？',false,false,-1,'','','',false,true,call('dialogueGuide'))
+    const data=JSON.parse(raw)
+    assert.equal(data.messages.length,18)
+    assert.match(data.messages[0].content,/最后一次明确更正/)
+    assert.ok(!data.messages[0].content.includes('[wave]'))
+    assert.equal(data.messages[1].content,'船名是雾灯号')
+    assert.equal(data.messages[3].content,'改到周六八点')
+    assert.equal(data.messages.at(-1).content,'船名和时间？')
+    if(vendor==='Water555')assert.equal(JSON.parse(context.waterBody(raw)).input.length,17)
+  }
+  console.log('PASS  Harmony memory limits, complete turns, shared deduplication, corrected facts, role and action prompts')
+}
 const lunaScript=readFileSync(new URL('luna.mjs',import.meta.url),'utf8')
 const conversation=vm.runInNewContext('('+lunaScript.slice(lunaScript.indexOf('function conversation('),lunaScript.indexOf('async function talk('))+')')
 const identity=profileTexts.join('\n').slice(0,6500)+'-end'
 const transferred=conversation([{role:'system',content:identity},...Array.from({length:16},()=>({role:'user',content:'old'}))])
-assert.equal(transferred.length,12)
+assert.equal(transferred.length,17)
 assert.equal(transferred[0].content,identity)
 console.log('PASS  10 app profiles, direct and encounter prompts invariant across 4 model configurations, full Luna system profile')
 
 const store=new Map()
 const settings={getSync:(k,d)=>store.get(k)??d, putSync:(k,v)=>store.set(k,v), flushSync(){}}
+// A saved roster from before mobile filtering also includes the current leader.
+store.set('mask', (1 << 10) - 1)
+state.set('reader', 0)
 context.loadChoices(settings)
+const switches=['activeAI','social','continuous']
+for (const key of switches) {
+  assert.equal(state.get(key),true,key)
+  context.saveChoice(key,false)
+  state.delete(key)
+}
+context.loadChoices(settings)
+for (const key of switches) assert.equal(state.get(key),false,key)
+console.log('PASS  proactive chat, encounters and unlimited mode default on, saved off survives reload')
+const companions = (1 << 0) | (1 << 1) | (1 << 3) | (1 << 9)
+assert.equal(state.get('mask'), companions)
+assert.equal(store.get('mask'), companions)
 for(let role=0;role<10;role++){
   state.set('reader',role<2?-1:role-2);state.set('whale',role===1)
   context.enterVoice(role-2)

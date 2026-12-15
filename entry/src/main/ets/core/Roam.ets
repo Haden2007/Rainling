@@ -3,6 +3,7 @@ import { common } from '@kit.AbilityKit'
 import { BusinessError } from '@kit.BasicServicesKit'
 
 import { saveChoice } from './Choices'
+import { markSpot } from './Landmarks'
 import { Playground } from './Playground'
 import { desktopIcons, stopDesk } from './Desk'
 import { Party } from './Party'
@@ -11,10 +12,20 @@ import { Motion } from './Motion'
 let party:Party|undefined
 let boxes:number[][]=[]
 let mainPlay:Playground|undefined
+function petRects():number[][] {
+  const a=x/scale,b=y/scale
+  const rects:number[][]=[[a,b,a+sizeVP,b+sizeVP]]
+  party?.appendPetRects(rects,sizeVP)
+  return rects
+}
 export function updatePlay(play:Playground,dt:number,m:Motion,blocked:boolean,walk:boolean,gap:number):boolean{
   if(panel||changing||!pet)return false
   mainPlay=play
-  const active=play.tick(dt,boxes,track(),ground()/scale,sizeVP,x/scale,y/scale,walk,blocked,gap)
+  const previous=play.phase
+  const active=play.tick(dt,boxes,track(),ground()/scale,sizeVP,x/scale,y/scale,walk,blocked,5,m.readyToAct())
+  if(previous!==play.phase&&AppStorage.get<string>('manualDesk')==='auto'){
+    console.debug('RainlingVision action='+(play.phase||'rest')+' icons='+boxes.length)
+  }
   if(active){
     move(play.x*scale,play.y*scale)
     m.x=progress()
@@ -26,11 +37,63 @@ export function dropLead():void{party?.drop()}
 export function updateGroup(dt:number,m:Motion,blocked:boolean,walk:boolean,gap:number,playing:boolean=false):boolean{
   if(!party)return false
   if(!walk||panel||changing){boxes=[];stopDesk()}
-  else boxes=desktopIcons(scale,screenW/scale,screenH/scale)
+  else boxes=desktopIcons(scale,screenW/scale,screenH/scale,petRects)
   party.setDesk(boxes,playing,mainPlay?.ladder||[])
   return party.tick(dt,m,blocked||panel||changing,walk,gap,scale,track(),ground()/scale,sizeVP,x/scale,y/scale)
 }
 let pet: window.Window | undefined = undefined
+let mainContext:common.UIAbilityContext|undefined
+let dialog:window.Window|undefined
+let dialogSerial:number=0
+let panelTop:number=0
+let startTop:number=0
+let outsideTimer:number=-1
+let lastPetTouch:number=0
+export function petTouched():void{
+  lastPetTouch=Date.now()
+  clearTimeout(outsideTimer)
+}
+export async function openRainling():Promise<void>{
+  const ctx=mainContext
+  if(!ctx)return
+  try{
+    // A foreground float can keep the ability alive while its main window is hidden.
+    const w=dialog
+    if(!w)return
+    try{await w.restoreMainWindow()}
+    catch(_){await ctx.startAbility({bundleName:ctx.abilityInfo.bundleName,abilityName:ctx.abilityInfo.name})}
+    await expand(false)
+  }catch(_){AppStorage.setOrCreate('speech',AppStorage.get<boolean>('english')?'Open Rainling from the launcher.':'请从桌面打开 Rainling。')}
+}
+async function closeDialog():Promise<void>{
+  clearTimeout(outsideTimer)
+  const old=dialog
+  dialog=undefined
+  if(old){try{await old.destroyWindow()}catch(_){}}
+}
+async function placeDialog():Promise<void>{
+  if(!mainContext)return
+  const fresh=!dialog
+  const w=dialog||await window.createWindow({name:'RainlingChat'+(++dialogSerial),windowType:window.WindowType.TYPE_FLOAT,ctx:mainContext})
+  dialog=w
+  try{
+    if(fresh){
+      await w.setUIContent('pages/ChatPanel')
+      w.setWindowBackgroundColor('#00000000')
+      try{w.setWindowShadowRadius(0)}catch(_){}
+      w.on('touchOutside',()=>{
+        if(w!==dialog||Date.now()-lastPetTouch<100)return
+        clearTimeout(outsideTimer)
+        outsideTimer=setTimeout(()=>{
+          if(w===dialog&&!AppStorage.get<boolean>('pressed')&&!AppStorage.get<boolean>('dragging'))expand(false)
+        },110)
+      })
+    }
+    await w.resize(chatW,chatH)
+    await w.moveWindowTo(panelLeft,panelTop)
+    if(fresh){await w.setWindowFocusable(true);await w.showWindow()}
+  }catch(_){await closeDialog();throw new Error('Chat panel unavailable')}
+}
 let scale: number = 1
 let x: number = 0
 let y: number = 0
@@ -93,11 +156,15 @@ export function track(): number {
 export function progress(): number { return x / Math.max(1, screenW - length) }
 function ground(): number { return Math.round(screenH - length) }
 
+export function markIcon(dx:number,dy:number):void {
+  if(!pet||panel||AppStorage.get<string>('manualDesk')!=='mark')return
+  saveChoice('landmarks',markSpot(AppStorage.get<string>('landmarks')||'[]',dx,dy,screenW/scale,screenH/scale))
+}
 export function bottom(): void {
   mainPlay?.release()
   pinned = false
-  y = ground()
-  expand(false)
+  if(panel){y=ground();expand(false)}
+  else move(x,ground())
 }
 
 function rotateScreen(): void {
@@ -123,14 +190,14 @@ export function startDrag(dx: number, dy: number): void {
   originY = y - dy * scale
 }
 export function drag(dx: number, dy: number): void {
-  if (panel || changing) return
+  if ((panel&&!dialog) || changing) return
   move(originX + dx * scale, originY + dy * scale)
   pinned = y !== ground()
 }
 export function step(fraction: number): void { move(fraction * (screenW - length), y) }
 
 function move(px: number, py: number): void {
-  if (!pet || changing || panel) return
+  if (!pet || changing || (panel&&!dialog)) return
   x = limit(px, 0, screenW - length)
   y = limit(py, 0, ground())
   flushMove()
@@ -138,7 +205,7 @@ function move(px: number, py: number): void {
 
 // Keep the last touch even if another move is still in flight.
 function flushMove(): void {
-  if (!pet || changing || panel || moving || (x === targetX && y === targetY)) return
+  if (!pet || changing || (panel&&!dialog) || moving || (x === targetX && y === targetY)) return
   targetX = x
   targetY = y
   moving = true
@@ -174,18 +241,24 @@ export function startChatResize(edge: number, px: number, py: number): void {
   startW = chatW
   startH = chatH
   startLeft = panelLeft
+  startTop = panelTop
 }
 
 export function dragChatResize(px: number, py: number): void {
   if (!grip || !pet || !panel) return
-  const w = limit(startW + grip * (px - gripX) * scale, Math.min(screenW, 268 * scale), screenW)
-  const maxH = maxChatHeight()
-  const h = limit(startH - (py - gripY) * scale, Math.min(maxH, 190 * scale), maxH)
-  if (w === chatW && h === chatH) return
-  chatW = w
-  chatH = h
-  // Keep the opposite edge still until it reaches the display or the pet.
-  panelLeft = limit(startLeft + (grip < 0 ? startW - w : 0), Math.max(0, x + length - w), Math.min(x, screenW - w))
+  const dx=Math.round((px-gripX)*scale),dy=Math.round((py-gripY)*scale)
+  const minTop=Math.min(Math.round(36*scale),screenH-chatH)
+  if(grip===2){
+    panelLeft=limit(startLeft+dx,0,screenW-startW)
+    panelTop=limit(startTop+dy,minTop,screenH-startH)
+  }else{
+    const maxWidth=grip<0?startLeft+startW:screenW-startLeft
+    const maxHeight=Math.min(maxChatHeight(),startTop+startH-minTop)
+    chatW=limit(startW+grip*dx,Math.min(maxWidth,268*scale),maxWidth)
+    chatH=limit(startH-dy,Math.min(maxHeight,190*scale),maxHeight)
+    panelLeft=grip<0?startLeft+startW-chatW:startLeft
+    panelTop=startTop+startH-chatH
+  }
   pendingSize = true
   flushChatSize()
 }
@@ -204,7 +277,7 @@ async function flushChatSize(): Promise<void> {
   try {
     while (pendingSize && pet && panel && !closeRequested) {
       pendingSize = false
-      await layout(true, false, true)
+      await placeDialog()
     }
   } catch (_) {
     AppStorage.setOrCreate('floatHint', '无法调整聊天框，请收起后重试。')
@@ -218,29 +291,34 @@ async function flushChatSize(): Promise<void> {
   }
 }
 
-async function layout(open: boolean, bubble: boolean = false, live: boolean = false): Promise<void> {
+async function layout(open: boolean, bubble: boolean = false): Promise<void> {
   if (!pet) return
   measure()
   const calc = AppStorage.get<string>('calcHost') === 'float'
   const chat = open && !bubble && !calc
-  if (chat && !live) {
-    chatW = Math.min(screenW, Math.round(Math.max(268, AppStorage.get<number>('chatWidth') || 344) * scale))
-    chatH = Math.min(maxChatHeight(), Math.round(Math.max(190, AppStorage.get<number>('chatHeight') || 274) * scale))
+  if(!chat)await closeDialog()
+  const attached=open&&!chat
+  const width=attached?Math.min(screenW,Math.round(268*scale)):length
+  const height=attached?Math.min(screenH,length+Math.round((bubble?90:300)*scale)):length
+  x=limit(x,0,screenW-length)
+  y=limit(y,0,ground())
+  const left=limit(x-(width-length)/2,0,screenW-width)
+  const minimum=attached?Math.min(36*scale,screenH-height):0
+  const top=limit(y-(height-length),minimum,screenH-height)
+  const w=pet
+  if(!w)return
+  await w.resize(width,height)
+  await w.moveWindowTo(left,top)
+  await w.setWindowFocusable(calc&&open)
+  if(chat){
+    chatW=Math.min(screenW,Math.round(Math.max(268,AppStorage.get<number>('chatWidth')||344)*scale))
+    chatH=Math.min(maxChatHeight(),Math.round(Math.max(190,AppStorage.get<number>('chatHeight')||274)*scale))
+    const minY=Math.min(Math.round(36*scale),screenH-chatH)
+    panelLeft=limit(dialog?panelLeft:x-(chatW-length)/2,0,screenW-chatW)
+    const near=y-chatH>=minY?y-chatH:y+length+chatH<=screenH?y+length:y-chatH
+    panelTop=limit(dialog?panelTop:near,minY,screenH-chatH)
+    await placeDialog()
   }
-  const width = chat ? chatW : open ? Math.min(screenW, Math.round(268 * scale)) : length
-  const height = chat ? length + chatH : open ? Math.min(screenH, length + Math.round((bubble ? 90 : 300) * scale)) : length
-  x = limit(x, 0, screenW - length)
-  y = limit(y, 0, ground())
-  const left = live ? panelLeft : limit(x - (width - length) / 2, 0, screenW - width)
-  if (chat) panelLeft = left
-  const minimum = open ? Math.min(36 * scale, screenH - height) : 0
-  const top = limit(y - (height - length), minimum, screenH - height)
-  try {
-    if (!live && (open || left < targetX || top < targetY)) await pet.moveWindowTo(left, limit(top, 0, screenH - length))
-    await pet.resize(width, height)
-    await pet.moveWindowTo(left, top)
-    if (!live) await pet.setWindowFocusable(open && !bubble)
-  } catch (e) { throw new Error(String((e as BusinessError).code)) }
   targetX = x
   targetY = y
   AppStorage.setOrCreate('petSide', sizeVP)
@@ -281,6 +359,8 @@ export async function dismiss(): Promise<void> {
   mainPlay=undefined
   boxes=[]
   party?.close();party=undefined
+  await closeDialog()
+  mainContext=undefined
   const old = pet
   pet = undefined
   if (old) {
@@ -307,12 +387,13 @@ export async function roam(ctx: common.UIAbilityContext, density: number): Promi
     x = Math.round((screenW - length) * 0.72)
     y = ground()
     const w = await window.createWindow({ name: 'RainlingPet', windowType: window.WindowType.TYPE_FLOAT, ctx: ctx })
+    mainContext=ctx
     pet = w
     await layout(false)
     await w.setUIContent('pages/Roaming')
     w.setWindowBackgroundColor('#00000000')
     try { w.setWindowShadowRadius(0) } catch (_) {}
-    w.on('touchOutside', () => { if (panel) expand(false) })
+    w.on('touchOutside', () => { if (panel&&!dialog) expand(false) })
     await w.showWindow()
     party=new Party(ctx,(id:number,px:number,py:number)=>{
       if(panel||changing)return

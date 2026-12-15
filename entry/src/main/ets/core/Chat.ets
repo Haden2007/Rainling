@@ -1,14 +1,21 @@
+import { WATER, WATER_URL, waterAnswer, waterBody } from './Water'
+import { chatWindow, sharedWindow, dialogueGuide, transcriptLimit } from './ChatWindow'
+import { rigAction } from './Skeleton'
+import { enGreeting, enTap, enReply, tr } from './Language'
 import { Gathering, names, remember, background } from './Friends'
 import { actorId, learn, tasteOf } from './Choices'
 import { guestAction } from './Motion'
 import { activeReader, readers, readerReply, readerIdle } from './Readers'
 import { runDevice } from './Device'
+import { meterRecord } from './Meter'
 import { askLuna } from './Luna'
 import { http } from '@kit.NetworkKit'
 import { DEEP, suggestedApp, requestedApp, endpoint, Message, requestBody, readAnswer, explain, LOCAL, localReply, actionOf, spokenPart, LUNA, directPlan, aiInterval } from './Protocol'
 
 export const GREETING = '我叫霜星。要一起去云上散步吗？'
+function inEnglish():boolean { return AppStorage.get<boolean>('english')===true }
 export function welcome(): string {
+  if(inEnglish())return enGreeting(actorId())
   const reader = activeReader()
   if (reader >= 0) return readers[reader].greeting
   return AppStorage.get<boolean>('whale') ? '我是蓝汐，来听听海里的悄悄话？' : GREETING
@@ -32,7 +39,7 @@ const AUTO_INTERVAL = 15 * 60 * 1000
 
 // One scheduler for both windows. No screen, microphone or background data collection.
 export function checkIdle(): void {
-  if (AppStorage.get<string>('calcHost') || AppStorage.get<boolean>('expanded') || AppStorage.get<boolean>('dragging') || AppStorage.get<boolean>('typing')) return
+  if (AppStorage.get<boolean>('petAsleep') || AppStorage.get<string>('calcHost') || AppStorage.get<boolean>('expanded') || AppStorage.get<boolean>('dragging') || AppStorage.get<boolean>('typing')) return
   if (!AppStorage.get<boolean>('activeAI') || provider === LOCAL || (!secret && provider !== LUNA) ||
     AppStorage.get<boolean>('busy') || autoCount >= 4) return
   if (!AppStorage.get<boolean>('front') && AppStorage.get<string>('floating') !== 'on') return
@@ -40,11 +47,11 @@ export function checkIdle(): void {
   if (now - lastActivity < 120000 || now - lastAuto < AUTO_INTERVAL) return
   lastAuto = now
   autoCount++
-  if (autoCount >= 4) AppStorage.setOrCreate('activeAI', false)
   AppStorage.setOrCreate('autoCount', autoCount)
   const reader = activeReader()
-  const idea = reader >= 0 ? readerIdle(reader, autoCount - 1) : '说一句新的、有趣或温柔的陪伴短句。'
-  send('现在是本地时间' + new Date().getHours() + '点。' + idea + '不要假装知道我在做什么，不超过三十个字。', true)
+  const idea = reader >= 0 ? readerIdle(reader, autoCount - 1) : '分享一件有趣或温柔的小事。'
+  const style = inEnglish()?'Share a small thought in 2 or 3 connected sentences, one per line, at most 9 words each. Do not guess what I am doing.':'不要假装知道我在做什么。这次主动说两到三句连贯的短话，每句一行，每句不超过二十字。'
+  send('现在是本地时间' + new Date().getHours() + '点。' + idea + style, true)
 }
 
 export function startIdle(): void {
@@ -56,7 +63,8 @@ export function stopIdle(): void {
   idleTimer = -1
 }
 
-function speak(text: string, action: string = 'wave'): void {
+function speak(text: string, action: string = 'wave', proactive:boolean=false): void {
+  AppStorage.setOrCreate('proactive',proactive)
   lastActivity = Date.now()
   AppStorage.setOrCreate('action', action)
   AppStorage.setOrCreate('speech', text)
@@ -72,9 +80,14 @@ export function enterVoice(next: number): void {
   clearChat(true)
   transcript = history
   speakerLine = 0
-  if (history.length) speak(history[history.length - 1].content)
+  if (history.length && voiceLanguages.get(voice)===inEnglish()) speak(history[history.length - 1].content)
 }
 
+const voiceLanguages:Map<number,boolean>=new Map()
+export function updateLanguage():void {
+  socialGeneration++
+  if(!AppStorage.get<boolean>('busy'))speak(welcome())
+}
 let commonLog:string[]=[]
 let socialGeneration:number=0
 export function forgetShared():void{
@@ -97,7 +110,6 @@ export function clearChat(switching:boolean=false): void {
 export function configure(service: string, name: string, key: string): void {
   books.clear()
   clearChat()
-  AppStorage.setOrCreate('activeAI', false)
   provider = service
   secret = service === LOCAL ? '' : key.trim()
   model = service === LOCAL ? '' : name.trim()
@@ -107,6 +119,7 @@ export function configure(service: string, name: string, key: string): void {
 
 export function greet(): void {
   if (AppStorage.get<boolean>('busy')) return
+  if(inEnglish()){speak(enTap(actorId(),speakerLine++),activeReader()>=0?'touch':'wave');return}
   const reader = activeReader()
   if (reader >= 0) {
     const lines = readers[reader].lines
@@ -119,6 +132,31 @@ export function greet(): void {
   speak(lines[Math.floor(Math.random() * lines.length)])
 }
 
+interface ChatResponse {responseCode:number;result:string}
+async function apiCall(req:http.HttpRequest,body:string,scene:string,timeout:number):Promise<ChatResponse>{
+  const vendor=provider
+  const selected=model
+  const started=Date.now()
+  try{
+    const relay=vendor===WATER
+    const response=await req.request(relay?WATER_URL:endpoint(vendor), {
+      method:http.RequestMethod.POST,extraData:relay?waterBody(body):body,usingCache:false,
+      header:{'Content-Type':'application/json','Accept':relay?'text/event-stream, application/json':'application/json','Authorization':'Bearer '+secret},
+      expectDataType:http.HttpDataType.STRING,maxRedirects:0,connectTimeout:12000,readTimeout:relay&&scene!=='角色相遇'?Math.max(timeout,90000):timeout,maxLimit:relay?4194304:1048576
+    })
+    let status=response.responseCode
+    let result=status===200?response.result as string:''
+    if(relay&&status===200){
+      try{result=waterAnswer(result)}catch(_){status=502;result=''}
+    }
+    meterRecord(vendor,selected,scene,started,status,result)
+    return {responseCode:status,result:result}
+  }catch(_){
+    meterRecord(vendor,selected,scene,started,0,'')
+    throw new Error('Network unavailable')
+  }
+}
+
 export async function send(text: string, proactive: boolean = false): Promise<void> {
   const prompt = text.trim().slice(0, 1500)
   if (!prompt || AppStorage.get<boolean>('busy')) return
@@ -129,9 +167,12 @@ export async function send(text: string, proactive: boolean = false): Promise<vo
   if (!proactive) transcript = previous.concat([user])
   const reader = activeReader()
   const taste=proactive?tasteOf(actorId()):learn(actorId(),prompt)
-  const shared=AppStorage.get<boolean>('share')?background(commonLog):''
+  const recent=chatWindow(previous,AppStorage.get<number>('chatRounds')??30)
+  const shared=AppStorage.get<boolean>('share')?sharedWindow(commonLog,names[actorId()],recent):''
   const steps: string[] = proactive ? [] : directPlan(prompt)
-  if (!proactive) speak(steps.length ? '正在操作设备…' : (reader >= 0 ? readers[reader].name + '正在回复…' : '让我想一想…'), 'rest')
+  const english=inEnglish()
+  const bones=AppStorage.get<boolean>('bones')===true&&(reader>=0||AppStorage.get<number>('rows')===3)
+  if (!proactive) speak(english ? (steps.length?'Working…':'Thinking…') : steps.length ? '正在操作设备…' : (reader >= 0 ? readers[reader].name + '正在回复…' : '让我想一想…'), 'rest')
   let answer = ''
   let failure = ''
   try {
@@ -140,22 +181,17 @@ export async function send(text: string, proactive: boolean = false): Promise<vo
       if (!answer) failure = '设备未返回操作结果。'
     } else if (provider === LOCAL) {
       const prior = previous.length >= 2 ? previous[previous.length - 2] : undefined
-      answer = reader >= 0 ? readerReply(reader, prompt, speakerLine++, prior?.role === 'user' ? prior.content : '') : localReply(prompt, AppStorage.get<boolean>('whale') === true)
+      answer = english ? enReply(actorId(),prompt,speakerLine++) : reader >= 0 ? readerReply(reader, prompt, speakerLine++, prior?.role === 'user' ? prior.content : '') : localReply(prompt, AppStorage.get<boolean>('whale') === true)
     } else if (provider === LUNA) {
-      answer = await askLuna(requestBody(provider, model, previous, prompt,
-        AppStorage.get<boolean>('whale') === true, AppStorage.get<boolean>('aiWalk') === true, reader,'',taste,shared), (): boolean => id === generation)
+      answer = await askLuna(requestBody(provider, model, recent, prompt,
+        AppStorage.get<boolean>('whale') === true, AppStorage.get<boolean>('aiWalk') === true, reader,'',taste,shared,english,bones,dialogueGuide), (): boolean => id === generation)
       if (!answer) failure = 'Luna 暂时无法连接。请检查电脑上的调试连接和 Codex 登录状态。'
     } else {
       const proposal = !proactive && provider === DEEP ? suggestedApp(prompt) : ''
       const req = http.createHttp()
       inflight = req
-      const response = await req.request(endpoint(provider), {
-        method: http.RequestMethod.POST,
-        header: { 'Content-Type': 'application/json', 'Authorization': 'Bearer ' + secret },
-        extraData: requestBody(provider, model, previous, prompt, AppStorage.get<boolean>('whale') === true, AppStorage.get<boolean>('aiWalk') === true, reader, proposal,taste,shared),
-        expectDataType: http.HttpDataType.STRING, usingCache: false,
-        maxRedirects: 0, connectTimeout: 12000, readTimeout: 50000, maxLimit: 1024 * 1024
-      })
+      const body=requestBody(provider, model, recent, prompt, AppStorage.get<boolean>('whale') === true, AppStorage.get<boolean>('aiWalk') === true, reader, proposal,taste,shared,english,bones,dialogueGuide)
+      const response=await apiCall(req,body,proactive?'主动陪伴':proposal?'设备操作':'手动聊天',50000)
       if (response.responseCode !== 200) {
         failure = '请求失败（' + response.responseCode + '）。' + explain(response.responseCode)
       } else {
@@ -177,17 +213,18 @@ export async function send(text: string, proactive: boolean = false): Promise<vo
       AppStorage.setOrCreate('busy', false)
       if (failure) {
         transcript = previous
-        if (proactive) AppStorage.setOrCreate('activeAI', false)
-        speak(failure)
+        speak(tr(failure,english))
       } else {
-        const line = spokenPart(answer)
+        const line = spokenPart(answer,english)
+        voiceLanguages.set(voice,english)
         if(!proactive&&!steps.length&&!suggestedApp(prompt)&&AppStorage.get<boolean>('share')){
           commonLog=remember(remember(commonLog,'用户对'+names[actorId()],prompt),names[actorId()],line)
         }
         const duration = aiInterval(answer)
         if (duration && AppStorage.get<boolean>('aiWalk')) AppStorage.setOrCreate('aiGap', duration)
-        transcript = transcript.concat([new Message('assistant', line)]).slice(-40)
-        speak(line, reader >= 0 ? guestAction(line) : actionOf(answer))
+        transcript = transcript.concat([new Message('assistant', line)]).slice(-transcriptLimit)
+        const chosen=bones ? rigAction(answer) : ''
+        speak(line, chosen || (reader >= 0 ? guestAction(line) : actionOf(answer)),proactive)
         if (proactive || (AppStorage.get<string>('floating') === 'on' && (!AppStorage.get<boolean>('front') || AppStorage.get<boolean>('fromPet')))) {
           AppStorage.setOrCreate('announcement', id)
         }
@@ -204,6 +241,7 @@ export async function mingle(g:Gathering):Promise<void>{
     g.events=commonLog
     if(!g.line)g.shared=commonLog.slice()
   }
+  g.english=inEnglish()
   const body=g.body(provider,model,tasteOf(g.who))
   let req:http.HttpRequest|undefined
   let result=''
@@ -211,11 +249,7 @@ export async function mingle(g:Gathering):Promise<void>{
     if(provider===LUNA)result=await askLuna(body,valid)
     else if(provider!==LOCAL&&secret){
       req=http.createHttp()
-      const response=await req.request(endpoint(provider),{
-        method:http.RequestMethod.POST,extraData:body,usingCache:false,
-        header:{'Content-Type':'application/json','Authorization':'Bearer '+secret},
-        expectDataType:http.HttpDataType.STRING,maxRedirects:0,connectTimeout:12000,readTimeout:27000,maxLimit:1024*1024
-      })
+      const response=await apiCall(req,body,'角色相遇',27000)
       if(response.responseCode===200)result=readAnswer(response.result as string)
     }
   }catch(_){}finally{req?.destroy()}

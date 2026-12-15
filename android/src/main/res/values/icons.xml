@@ -1,0 +1,4 @@
+<resources>
+    <!-- Static fallback for package readers that skip versioned adaptive icons. -->
+    <item type="mipmap" name="frost_app">@mipmap/frost</item>
+</resources>
