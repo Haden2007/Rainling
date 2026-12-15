@@ -123,7 +123,7 @@ async function layout(open: boolean, bubble: boolean = false): Promise<void> {
   if (!pet) return
   measure()
   const width = open ? Math.min(screenW, Math.round(268 * scale)) : length
-  const height = open ? Math.min(screenH, length + Math.round((bubble ? 90 : 134) * scale)) : length
+  const height = open ? Math.min(screenH, length + Math.round((bubble ? 90 : (AppStorage.get<string>('calcHost') === 'float' ? 300 : 134)) * scale)) : length
   x = limit(x, 0, screenW - length)
   y = limit(y, 0, ground())
   const left = limit(x - (width - length) / 2, 0, screenW - width)
@@ -145,9 +145,19 @@ async function layout(open: boolean, bubble: boolean = false): Promise<void> {
   AppStorage.setOrCreate('expanded', open)
 }
 
+export async function refreshPanel(): Promise<void> {
+  if (!panel || !pet || changing) return
+  changing = true
+  try { await layout(true) } catch (_) {
+    AppStorage.setOrCreate('calcHost', '')
+    AppStorage.setOrCreate('floatHint', '无法调整桌宠面板。')
+  } finally { changing = false }
+}
+
 export async function expand(open: boolean, bubble: boolean = false): Promise<void> {
   if (changing || !pet || (open === panel && (!open || AppStorage.get<boolean>('bubble') === bubble))) return
   changing = true
+  if (!open && AppStorage.get<string>('calcHost') === 'float') AppStorage.setOrCreate('calcHost', '')
   try { await layout(open, bubble) } catch (_) {
     AppStorage.setOrCreate('floatHint', '系统未允许改变桌宠大小。')
   } finally { changing = false }
@@ -156,6 +166,7 @@ export async function expand(open: boolean, bubble: boolean = false): Promise<vo
 export async function dismiss(): Promise<void> {
   clearTimeout(resizeTimer)
   try { display.off('change', rotateScreen) } catch (_) {}
+  if (AppStorage.get<string>('calcHost') === 'float') AppStorage.setOrCreate('calcHost', '')
   const old = pet
   pet = undefined
   if (old) {

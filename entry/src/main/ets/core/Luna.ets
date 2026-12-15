@@ -12,10 +12,10 @@ export function initBridge(cache: string): boolean {
   return online()
 }
 
-function online(): boolean {
+export function online(): boolean {
   try {
     const stamp = JSON.parse(fs.readTextSync(dir + 'ready')) as Heartbeat
-    return Math.abs(Date.now() - stamp.time) < 100000
+    return Math.abs(Date.now() - stamp.time) < 45000
   } catch (_) { return false }
 }
 
@@ -33,7 +33,7 @@ export async function askLuna(body: string, valid: () => boolean, steps: string[
   try {
     const file = fs.openSync(dir + 'request', fs.OpenMode.CREATE | fs.OpenMode.WRITE_ONLY | fs.OpenMode.TRUNC)
     try { fs.writeSync(file.fd, JSON.stringify(payload)) } finally { fs.closeSync(file) }
-    for (let i = 0; i < 160; i++) {
+    for (let i = 0; i < (steps.length ? 30 : 160); i++) {
       await new Promise<void>((resolve) => { setTimeout(() => { resolve() }, 500) })
       if (!valid()) return ''
       try {

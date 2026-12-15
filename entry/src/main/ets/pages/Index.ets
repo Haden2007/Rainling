@@ -1,3 +1,5 @@
+import { online } from '../core/Luna'
+import { PadCalc } from './PadCalc'
 import { LengthMetrics } from '@kit.ArkUI'
 import { common } from '@kit.AbilityKit'
 import { Portrait, Library } from './Portrait'
@@ -18,6 +20,21 @@ const BLUE = '#286CB2'
 @Entry
 @Component
 struct Index {
+  @StorageLink('calcHost') @Watch('showCalc') calcHost: string = ''
+  @StorageLink('gestureReady') gestureReady: boolean = false
+  @State connected: boolean = false
+  private timer: number = -1
+  private showCalc(): void {
+    if (this.calcHost === 'main') this.scroller.scrollEdge(Edge.Top)
+  }
+  aboutToDisappear(): void { clearInterval(this.timer) }
+  private devices(): void {
+    this.panel = '设备操作'
+    this.connected = online()
+    clearInterval(this.timer)
+    this.timer = setInterval(() => { this.connected = online() }, 5000)
+    this.scroller.scrollEdge(Edge.Top)
+  }
   @StorageLink('reader') reader: number = -1
   @StorageLink('whale') whale: boolean = false
   @StorageLink('savedDeep') savedDeep: boolean = false
@@ -55,6 +72,7 @@ struct Index {
   }
 
   private close(): void {
+    clearInterval(this.timer)
     if (this.panel === '桌宠大小') saveSize(this.petPercent)
     if (this.panel === '散步节奏') setPace(this.selection, this.aiWalk)
     this.token = ''
@@ -63,6 +81,7 @@ struct Index {
   }
 
   onBackPress(): boolean {
+    if (this.calcHost === 'main') { this.calcHost = ''; return true }
     if (!this.panel) return false
     this.close()
     return true
@@ -180,6 +199,8 @@ struct Index {
             'DeepSeek V4.1 Flash' : this.provider + '  ·  ' + this.model))
             .fontColor(MUTED).fontSize(12).maxLines(1).textOverflow({ overflow: TextOverflow.Ellipsis })
         }.alignItems(HorizontalAlign.Start).layoutWeight(1)
+        this.pill('设备', () => this.devices())
+        Blank().width(6).layoutWeight(0)
         this.pill('大小', () => { this.panel = '桌宠大小' })
         Blank().width(6).layoutWeight(0)
         this.pill('聊天设置', () => {
@@ -263,8 +284,36 @@ struct Index {
   }
 
   @Builder
+  commands(names: string[]) {
+    Flex({ wrap: FlexWrap.Wrap, space: { main: LengthMetrics.vp(7), cross: LengthMetrics.vp(8) } }) {
+      ForEach(names, (name: string) => {
+        this.pill(name, () => {
+          AppStorage.setOrCreate('fromPet', false)
+          send(name)
+        })
+      })
+    }
+  }
+
+  @Builder
+  devicePanel() {
+    Text(this.speech).width('100%').padding(15).fontColor(INK).fontSize(15)
+      .lineHeight(22).backgroundColor('#ECE6FB').borderRadius(16).maxLines(4)
+    Text('本机操作').fontWeight(FontWeight.Bold).fontSize(17).fontColor(INK)
+    Text('在聊天里直接说「打开计算器并查看电量」。所有模型共用本机指令，无需再次确认。若系统计算器打不开，将使用桌宠计算器。')
+      .fontSize(14).fontColor(MUTED).lineHeight(22)
+    this.commands(['打开计算器','查看电量','打开设置','打开日历','打开文件管理','打开浏览器','打开时钟','打开备忘录'])
+    Text('跨应用导航').fontWeight(FontWeight.Bold).fontSize(17).fontColor(INK)
+    Text('电脑助手  ·  ' + (this.connected ? '在线' : '未连接') + '     无障碍翻页  ·  ' + (this.gestureReady ? '已连接' : '未连接'))
+      .fontColor(PURPLE).fontSize(14)
+    Text('返回和回桌面需要电脑助手。翻页可用电脑助手或系统已启用的「云海桌宠 · 翻页」服务。系统可能限制应用跳转。')
+      .fontSize(14).fontColor(MUTED).lineHeight(22)
+    this.commands(['回到桌面','返回上一页','向上翻页','向下翻页'])
+  }
+
+  @Builder
   settings() {
-    Text('连接电脑助手后，明确的平板指令会直接执行，例如「打开计算器并查看电量」。聊天和主动陪伴不会操作设备。')
+    Text('所有模式都支持「打开计算器」「查电量」等本机指令。可在首页的「设备」查看支持的操作。主动陪伴不会操作设备。')
       .fontColor(MUTED).fontSize(14).lineHeight(21)
     Flex({ wrap: FlexWrap.Wrap, space: { main: LengthMetrics.vp(5), cross: LengthMetrics.vp(5) } }) {
       ForEach([LUNA, DEEP, GPT, LOCAL], (item: string) => {
@@ -358,7 +407,7 @@ struct Index {
 
   build() {
     Column({ space: 10 }) {
-      if (this.panel) {
+      if (this.panel && this.calcHost !== 'main') {
         Row() {
           Text(this.panel).fontColor(INK).fontSize(24).fontWeight(FontWeight.Bold)
           Blank()
@@ -367,7 +416,12 @@ struct Index {
       }
       Scroll(this.scroller) {
         Column({ space: 16 }) {
-          if (this.panel === '书中来客') {
+          if (this.calcHost === 'main') {
+            PadCalc()
+            Text(this.speech).fontSize(15).fontColor(MUTED).lineHeight(23)
+          } else if (this.panel === '设备操作') {
+            this.devicePanel()
+          } else if (this.panel === '书中来客') {
             Library({ done: () => { this.close(); this.scroller.scrollEdge(Edge.Top) } })
           } else if (this.panel === '桌宠大小') {
             this.sizePanel()
@@ -384,7 +438,7 @@ struct Index {
           }
         }.alignItems(HorizontalAlign.Start).width('100%').padding({ top: 6, bottom: 12 })
       }.width('100%').constraintSize({ maxWidth: 560 }).layoutWeight(1).align(Alignment.Top).scrollBar(BarState.Off)
-      if (!this.panel || this.panel === '记录') {
+      if (this.calcHost !== 'main' && (!this.panel || this.panel === '记录' || this.panel === '设备操作')) {
         Stack() {
           Composer({ onSend: (text: string) => { send(text) } })
         }.width('100%').constraintSize({ maxWidth: 560 })

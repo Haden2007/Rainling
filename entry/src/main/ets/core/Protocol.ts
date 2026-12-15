@@ -24,7 +24,13 @@ export class Message {
   }
 }
 
-interface Choice { message: Message }
+interface ToolAction { name: string; arguments: string }
+interface ToolCall { type: string; function: ToolAction }
+interface ModelAnswer { content: string; tool_calls?: ToolCall[] }
+interface Choice { message: ModelAnswer }
+interface Parameters { type: string; properties: Record<string, string>; additionalProperties: boolean }
+interface ToolFunction { name: string; description: string; parameters: Parameters }
+interface Tool { type: string; function: ToolFunction }
 interface Result { choices: Choice[] }
 interface Thinking { type: string }
 interface Body {
@@ -32,9 +38,10 @@ interface Body {
   messages: Message[]
   stream: boolean
   thinking?: Thinking
+  tools?: Tool[]
 }
 
-export function requestBody(provider: string, model: string, history: Message[], prompt: string, whale: boolean, chooseGap: boolean = false, reader: number = -1): string {
+export function requestBody(provider: string, model: string, history: Message[], prompt: string, whale: boolean, chooseGap: boolean = false, reader: number = -1, proposal: string = ''): string {
   const persona = whale ? '你是鲸鱼娘蓝汐，爱收集贝壳、做甜点、吐泡泡。' : '你是小龙娘霜星，喜欢飞行、宝石和云海。'
   const intro = new Message('system', reader >= 0 ? readerSystem(reader) : persona + '你是桌宠，聪明、俏皮、体贴，不自称看到了屏幕。用用户的语言回答。默认一两句短话，除非对方需要详细说明。避免 Markdown。按心情选择动作，在回复开头加一个动作标记：[wave] 挥手、[rest] 闭眼休息、[walk] 散步、[heart] 比心、[stretch] 伸懒腰、[cheer] 欢呼、[nap] 打盹。标记后必须有正文。设备操作由本地指令模块处理，禁止假称已执行操作，不要输出设备指令。' +
     (chooseGap ? '在动作后添加[gap:60]，用15到300之间的整数指定下次散步前的休息秒数。按对话气氛决定，专注时多休息，活泼时多走动。' : ''))
@@ -43,6 +50,14 @@ export function requestBody(provider: string, model: string, history: Message[],
     messages: [intro].concat(history.slice(-10)).concat([new Message('user', prompt)])
   }
   if (provider === DEEP) body.thinking = { type: 'disabled' }
+  if (provider === DEEP && proposal && proposal === suggestedApp(prompt)) {
+    const title = stepTitle(proposal)
+    body.tools = [{ type: 'function', function: {
+      name: 'open_' + proposal, description: '仅在用户要求现在' + title + '时调用。询问方法、举例、引用、条件句、否定或意图不明时只作文字回复。',
+      parameters: { type: 'object', properties: {}, additionalProperties: false }
+    } }]
+    intro.content += '本轮若用户明确要求' + title + '，可调用提供的工具，不得用文字模拟调用。'
+  }
   return JSON.stringify(body)
 }
 
@@ -55,6 +70,26 @@ export function actionOf(text: string): string {
 
 export function spokenPart(text: string): string {
   return text.replace(/^\[(walk|rest|wave|heart|stretch|cheer|nap)\]\s*/, '').replace(/\[gap:\s*\d+\]/gi, '').replace(/^\[device:[^\]]*\]\s*/, '').trim() || '我在呢。'
+}
+
+// Offer at most one argument-free application launch. No navigation tool is exposed.
+export function suggestedApp(input: string): string {
+  const text = input.replace(/\s/g, '')
+  if (text.length > 50 || /[不没别勿禁否假如若怎教为啥问说写译为何例如“”"'：:;；]|为什么|能不能|演示|取消|失败|打不开|然后|再|并|接着/.test(text)) return ''
+  if (!/(打开|启动|调出|拉起|唤起|切换到|带我去|帮我开|帮我把.+开起来)/.test(text)) return ''
+  const apps = ['calculator','clock','calendar','settings','filemanager','browser','notepad']
+  const found = apps.filter((key: string) => text.includes(stepTitle(key).slice(2)))
+  return found.length === 1 ? found[0] : ''
+}
+
+export function requestedApp(raw: string, proposal: string): string {
+  const calls = (JSON.parse(raw) as Result).choices[0].message.tool_calls
+  if (!calls || !calls.length) return ''
+  if (!proposal || calls.length !== 1 || calls[0].type !== 'function' ||
+    calls[0].function.name !== 'open_' + proposal || !/^\{\s*\}$/.test(calls[0].function.arguments)) {
+    throw new Error('Unexpected tool call')
+  }
+  return proposal
 }
 
 export function readAnswer(raw: string): string {
@@ -106,20 +141,23 @@ export function stepTitle(key: string): string {
 
 // Only complete commands typed by the user are actionable. Model replies are never executed.
 function instruction(raw: string): string {
-  const part = raw.replace(/^(请|麻烦|能不能|能否|可以|你|帮我|给我|帮忙|替我|现在|先|再|顺便|把|一下|为我)+/, '')
-    .replace(/(一下|吧|好吗|吗|可以吗|谢谢)+$/, '')
+  const part = raw.replace(/^(请|麻烦|能不能|能否|可以|你|帮我|给我|帮忙|替我|现在|先|再|顺便|把|一下|为我|我想要|我想|直接)+/, '')
+    .replace(/(一下|吧|好吗|吗|可以吗|谢谢|呀|啦|呗|哦)+$/, '')
   if (/^(回到|返回|回)桌面$/.test(part)) return 'home'
   if (/^(返回|后退|返回上一页|退回上一页|返回上一步)$/.test(part)) return 'back'
   if (/^(看|查|查看|查询|读取|显示|看看|查查|检查|报告|告诉我|还剩)?(一下)?(当前|现在|我的|这台)?(平板|设备|手机)?(的)?(剩余)?电量(还剩多少|是多少|有多少|多少)?$/.test(part) ||
     /^(现在)?(还剩|剩余|还有)多少(电|电量)$/.test(part)) return 'battery'
   if (/^((向|往)?上(滑|翻)(一页|一屏)?|上一页)$/.test(part)) return 'up'
   if (/^((向|往)?下(滑|翻)(一页|一屏)?|下一页)$/.test(part)) return 'down'
-  const calc = part.replace(/^(打开|用|使用)?计算器(帮我)?(算一下|计算|算算|输入|算)?/, '').replace(/^(计算|算算|算一下)/, '')
+  const calc = part.replace(/^(打开|用|使用)?计算器(帮我)?(算一下|计算一下|计算|算算|输入|算)?/, '').replace(/^(计算一下|计算|算算|算一下)/, '')
     .replace(/乘以|乘|×/g, '*').replace(/除以|÷/g, '/').replace(/加/g, '+').replace(/减/g, '-')
   if (calc !== part && stepTitle('calc:' + calc)) return 'calc:' + calc
-  const name = part.replace(/^(打开|进入|调出|启动|切换到|去)(一下)?(系统|平板上|手机上|自带的|华为)?/, '')
-  if (name === part && !part.endsWith('打开')) return ''
-  switch (name.replace(/打开$/, '')) {
+  const verb = /^(打开|进入|调出|启动|切换到|去|开个|开一下|开启)(一下|一个|个)?/
+  if (!verb.test(part) && !part.endsWith('打开')) return ''
+  const name = part.replace(verb, '').replace(/打开$/, '')
+    .replace(/^(手机上|平板上|设备上|手机里|平板里|手机|平板|系统|自带|默认|华为|鸿蒙|的)+/, '')
+    .replace(/(app|应用|软件)$/i, '')
+  switch (name) {
     case '计算器': return 'calculator'
     case '时钟': case '闹钟': return 'clock'
     case '日历': return 'calendar'
@@ -134,6 +172,7 @@ function instruction(raw: string): string {
 export function directPlan(text: string): string[] {
   if (text.length > 128) return []
   const parts = text.replace(/\s/g, '').replace(/[。！!？?]+$/, '')
+    .replace(/^(小龙娘|鲸鱼娘|霜星|蓝汐|唐舞麟|古月娜|克莱恩|奥黛丽|伦纳德|梅迪奇|deepseek)[，,]?/i, '')
     .split(/[，,、。；;]*(?:然后再?|并且|接着|并|再)[，,、。；;]*|[，,、。；;]+/)
   if (parts.length > 3) return []
   const steps: string[] = []

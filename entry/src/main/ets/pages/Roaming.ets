@@ -1,3 +1,4 @@
+import { PadCalc } from './PadCalc'
 import { Portrait } from './Portrait'
 import { greet } from '../core/Chat'
 import { switchReader } from '../core/Skin'
@@ -10,6 +11,7 @@ import { send, GREETING } from '../core/Chat'
 @Entry
 @Component
 struct Roaming {
+  @StorageLink('calcHost') calcHost: string = ''
   @StorageLink('reader') reader: number = -1
   @StorageLink('touchPose') touchPose: number = 0
   @StorageLink('pressed') pressed: boolean = false
@@ -94,6 +96,8 @@ struct Roaming {
             .width('100%').height(79).borderRadius(19).backgroundColor('#FFFCFAFF')
             .border({ width: 1, color: '#E3DAF5' })
         }.width('100%').height(90).onClick(() => this.chat())
+      } else if (this.expanded && this.calcHost === 'float') {
+        PadCalc()
       } else if (this.expanded) {
         Column({ space: 6 }) {
           Row() {
@@ -109,6 +113,12 @@ struct Roaming {
               Text(this.walk ? '停下' : '散步').fontColor('#413169').fontSize(13)
                 .onClick(() => { this.walk = !this.walk })
             }
+            Blank()
+            Text('计算').fontColor('#6551AE').fontSize(13).fontWeight(FontWeight.Medium)
+              .onClick(() => {
+                AppStorage.setOrCreate('fromPet', true)
+                send('打开计算器')
+              })
             Blank()
             Text('贴底').fontColor('#413169').fontSize(13).onClick(() => bottom())
             Blank()

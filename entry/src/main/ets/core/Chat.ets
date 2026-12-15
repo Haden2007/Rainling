@@ -1,7 +1,8 @@
 import { activeReader, readers, readerReply } from './Readers'
+import { runDevice } from './Device'
 import { askLuna } from './Luna'
 import { http } from '@kit.NetworkKit'
-import { endpoint, Message, requestBody, readAnswer, explain, LOCAL, localReply, actionOf, spokenPart, LUNA, directPlan, aiInterval } from './Protocol'
+import { DEEP, suggestedApp, requestedApp, endpoint, Message, requestBody, readAnswer, explain, LOCAL, localReply, actionOf, spokenPart, LUNA, directPlan, aiInterval } from './Protocol'
 
 export const GREETING = '我叫霜星。要一起去云上散步吗？'
 export function welcome(): string {
@@ -28,7 +29,7 @@ const AUTO_INTERVAL = 15 * 60 * 1000
 
 // One scheduler for both windows. No screen, microphone or background data collection.
 export function checkIdle(): void {
-  if (AppStorage.get<boolean>('expanded') || AppStorage.get<boolean>('dragging') || AppStorage.get<boolean>('typing')) return
+  if (AppStorage.get<string>('calcHost') || AppStorage.get<boolean>('expanded') || AppStorage.get<boolean>('dragging') || AppStorage.get<boolean>('typing')) return
   if (!AppStorage.get<boolean>('activeAI') || provider === LOCAL || (!secret && provider !== LUNA) ||
     AppStorage.get<boolean>('busy') || autoCount >= 4) return
   if (!AppStorage.get<boolean>('front') && AppStorage.get<string>('floating') !== 'on') return
@@ -121,8 +122,8 @@ export async function send(text: string, proactive: boolean = false): Promise<vo
   let failure = ''
   try {
     if (steps.length) {
-      answer = await askLuna('', (): boolean => id === generation, steps)
-      if (!answer) failure = '没有收到操作结果，请检查 USB 调试和电脑上的桌宠助手。'
+      answer = await runDevice(steps, (): boolean => id === generation)
+      if (!answer) failure = '设备未返回操作结果。'
     } else if (provider === LOCAL) {
       answer = reader >= 0 ? readerReply(reader, prompt, speakerLine++) : localReply(prompt, AppStorage.get<boolean>('whale') === true)
     } else if (provider === LUNA) {
@@ -130,23 +131,30 @@ export async function send(text: string, proactive: boolean = false): Promise<vo
         AppStorage.get<boolean>('whale') === true, AppStorage.get<boolean>('aiWalk') === true, reader), (): boolean => id === generation)
       if (!answer) failure = 'Luna 暂时无法连接。请检查电脑上的调试连接和 Codex 登录状态。'
     } else {
+      const proposal = !proactive && provider === DEEP ? suggestedApp(prompt) : ''
       const req = http.createHttp()
       inflight = req
       const response = await req.request(endpoint(provider), {
         method: http.RequestMethod.POST,
         header: { 'Content-Type': 'application/json', 'Authorization': 'Bearer ' + secret },
-        extraData: requestBody(provider, model, previous, prompt, AppStorage.get<boolean>('whale') === true, AppStorage.get<boolean>('aiWalk') === true, reader),
+        extraData: requestBody(provider, model, previous, prompt, AppStorage.get<boolean>('whale') === true, AppStorage.get<boolean>('aiWalk') === true, reader, proposal),
         expectDataType: http.HttpDataType.STRING, usingCache: false,
         maxRedirects: 0, connectTimeout: 12000, readTimeout: 50000, maxLimit: 1024 * 1024
       })
       if (response.responseCode !== 200) {
         failure = '请求失败（' + response.responseCode + '）。' + explain(response.responseCode)
       } else {
-        answer = readAnswer(response.result as string)
+        const raw = response.result as string
+        const app = requestedApp(raw, proposal)
+        if (app && id === generation) {
+          answer = await runDevice([app], (): boolean => id === generation)
+        } else {
+          answer = readAnswer(raw)
+        }
       }
     }
   } catch (_) {
-    failure = '没有收到有效回复，请检查网络或模型设置。'
+    failure = steps.length ? '设备操作失败，请在「设备」检查连接状态。' : '没有收到有效回复，请检查网络或模型设置。'
   } finally {
     if (id === generation) {
       if (inflight) inflight.destroy()

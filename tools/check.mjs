@@ -6,21 +6,28 @@ import vm from 'node:vm'
 const src = name => readFileSync(new URL('../entry/src/main/ets/core/' + name, import.meta.url),'utf8')
 const js = name => stripTypeScriptTypes(src(name)).replace(/^import .*$/gm,'').replace(/^export /gm,'')
 const state = new Map()
+let proposed,connected=false,failLaunch=false,launches=[],bridgeCalls=[]
 let answer='[rest] 好梦',executed=0
 let t = Date.now(), count = 0, status = 200, last
 const context = vm.createContext({
-  askLuna:async (body,valid,steps)=>{assert.deepEqual([...steps],['calculator','battery']);executed++;return '已完成'},
+  askLuna:async (body,valid,steps)=>{bridgeCalls.push(...steps);return '已发送返回操作'},
+  online:()=>connected, batteryInfo:{batterySOC:76}, refreshPanel:async()=>{},
   AppStorage:{ get:key=>state.get(key), setOrCreate:(key,x)=>state.set(key,x) },
   http: { RequestMethod:{POST:'POST'}, HttpDataType:{STRING:1}, createHttp() {
     return { destroy(){}, async request(url, opts) {
       count++
       last = {url,...opts}
-      return { responseCode:status, result: JSON.stringify({choices:[{message:{content:answer}}]}) }
+      return { responseCode:status, result: JSON.stringify({choices:[{message:{content:answer,tool_calls:proposed}}]}) }
     }}
   }},
   Date:class extends Date {static now(){return t}}
 })
-vm.runInContext(['Motion.ts','Readers.ts','Protocol.ts','Chat.ets'].map(js).join('\n'), context)
+vm.runInContext(['Motion.ts','Readers.ts','Protocol.ts','Arithmetic.ts','Device.ets','Chat.ets'].map(js).join('\n'), context)
+context.bindDevice({async startAbility(want) {
+  launches.push(want)
+  if(failLaunch)throw {code:16000001}
+  executed++
+}})
 const call = expression => vm.runInContext(expression, context)
 for(const custom of [true,false]) {
   const pet=call('new Motion()')
@@ -113,7 +120,57 @@ await context.send('你好')
 assert.equal(executed,0)
 await context.send('打开计算器并查看电量')
 assert.equal(executed,1)
-assert.equal(state.get('speech'),'已完成')
+assert.equal(state.get('speech'),'已打开计算器，当前电量 76%')
+assert.equal(launches[0].bundleName,'com.huawei.hmos.calculator')
+assert.equal(launches[0].abilityName,'CalculatorAbility')
+assert.equal(bridgeCalls.length,0)
+for(const text of ['打开一下手机上的计算器','小龙娘，帮我调出计算器','把计算器打开一下','打开系统自带的计算器','帮我开个计算器','打开计算器APP']) {
+  assert.equal(context.directPlan(text).join(','),'calculator',text)
+}
+for(const text of ['不要打开计算器','怎么打开计算器','请打开计算器并删除文件','打开设置和浏览器','翻译：打开日历','如果我打开计算器']) {
+  assert.equal(context.suggestedApp(text),'',text)
+}
+const natural='我得算笔账，麻烦唤起计算器'
+proposed=[{type:'function',function:{name:'open_calculator',arguments:'{}'}}]
+await context.send(natural)
+assert.equal(JSON.parse(last.extraData).tools[0].function.name,'open_calculator')
+assert.equal(executed,2)
+await context.send(natural,true)
+assert.ok(!JSON.parse(last.extraData).tools)
+await context.send('我得查一下，帮我唤起日历')
+proposed[0].function.arguments='{"code":"bad"}'
+await context.send(natural)
+proposed=undefined
+assert.equal(executed,2)
+const calls=count
+failLaunch=true
+await context.send('帮我打开一下计算器')
+assert.equal(state.get('calcHost'),'main')
+assert.equal(state.get('speech'),'已打开桌宠计算器')
+state.set('fromPet',true)
+state.set('expanded',true)
+await context.send('打开计算器帮我算一下12乘以34')
+assert.equal(state.get('calcHost'),'float')
+assert.equal(state.get('speech'),'12×34 = 408')
+assert.equal(state.get('formula'),'12*34')
+state.set('expanded',false)
+state.set('fromPet',false)
+state.set('calcHost','')
+failLaunch=false
+await context.send('返回上一页')
+assert.match(state.get('speech'),/电脑助手/)
+connected=true
+await context.send('返回上一页')
+assert.deepEqual(bridgeCalls,['back'])
+assert.equal(count,calls)
+assert.equal(await context.runDevice(['calculator','invalid'],()=>true),'操作不在支持范围内。')
+assert.equal(await context.runDevice(['settings'],()=>false),'')
+assert.equal(executed,2)
+for (const [formula,result] of [['2+3*5','17'],['0.1+0.2','0.3'],['-3*4+1','-11'],['2/0','除数不能为零'],['1+','算式不完整'],['0.000001/10','0.0000001']]) {
+  assert.equal(context.calculate(formula),result)
+}
+assert.equal([...('12*34=')].reduce(context.pressKey,''),'408')
+console.log('PASS  native device execution, disconnected fallback, DeepSeek tool selection and isolation, bridge navigation, keypad')
 state.set('aiWalk',true)
 answer='[heart][gap:103] 要歇一会儿'
 await context.send('现在歇会儿')
@@ -204,9 +261,13 @@ assert.equal(rect.y+rect.h,feet)
 assert.equal(rect.x+rect.w/2,center)
 await ui.expand(true)
 assert.equal(rect.h,540+335)
+state.set('calcHost','float')
+await ui.refreshPanel()
+assert.equal(rect.h,540+750)
 onOutside()
 await flush()
 assert.equal(rect.y+rect.h,feet)
+assert.equal(state.get('calcHost'),'')
 console.log('PASS  resize from 60% to 200%, center and baseline, rescaled chat bounds')
 const cast=call('readers')
 assert.equal(cast.length,6)

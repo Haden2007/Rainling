@@ -14,10 +14,7 @@ async function launch(device,name) {
   const pkg='com.huawei.hmos.'+name
   const entry=name==='settings' ? pkg+'.MainAbility' : name==='calculator' ? 'CalculatorAbility' :
     name==='clock' ? pkg+'.phone' : 'MainAbility'
-  let output=await device('shell','aa','start','-b',pkg,'-a',entry)
-  if(!output.includes('start ability successfully') && output.includes('10104001')) {
-    output=await device('shell','aa','start','-b',pkg,'-A','ohos.want.action.home')
-  }
+  const output=await device('shell','aa','start','-b',pkg,'-a',entry)
   if(!output.includes('start ability successfully')) throw Error('launch')
   for(let tries=0;tries<8;tries++){
     await wait(400)
