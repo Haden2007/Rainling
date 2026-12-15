@@ -3,12 +3,16 @@ import { switchReader } from '../core/Skin'
 
 @Component
 export struct Portrait {
+  @StorageLink('uniform') uniform: number = 0
   @Prop index: number = 0
   @Prop side: number = 108
 
   build() {
     Stack({ alignContent: Alignment.TopStart }) {
-      if (this.index === 6) {
+      if (this.index === 0) {
+        Image(this.uniform === 1 ? $r('app.media.suit_1') : this.uniform === 2 ? $r('app.media.suit_2') : $r('app.media.suit_0'))
+          .width(this.side).height(this.side).objectFit(ImageFit.Contain).draggable(false)
+      } else if (this.index === 6) {
         Image($r('app.media.amon')).width(this.side).height(this.side).objectFit(ImageFit.Contain).draggable(false)
       } else {
         Image($r('app.media.bookplate')).width(this.side * 3).height(this.side * 2)

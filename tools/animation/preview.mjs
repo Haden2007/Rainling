@@ -4,56 +4,61 @@ import {writeFileSync} from 'node:fs'
 import {fileURLToPath} from 'node:url'
 import assert from 'node:assert/strict'
 process.chdir(fileURLToPath(new URL('.',import.meta.url)))
-const names=['唐舞麟','古月娜','克莱恩','奥黛丽','伦纳德','梅迪奇','阿蒙']
-const sheets=await Promise.all(names.map((_,i)=>loadImage('../../entry/src/main/resources/base/media/guest_'+i+'.webp')))
+const names=['唐舞麟','古月娜','克莱恩','奥黛丽','伦纳德','梅迪奇','阿蒙','霜星','蓝汐','史莱克校服','红围巾']
+const sheets=[]
 const {GIFEncoder,quantize,applyPalette}=gifenc
-const w=720,h=502,canvas=createCanvas(w,h),ctx=canvas.getContext('2d'),gif=GIFEncoder()
-for(const sheet of sheets){
-  assert.equal(sheet.width,2048);assert.equal(sheet.height,2560)
-  for(let j=0;j<80;j++){
-    ctx.clearRect(0,0,64,64)
-    ctx.drawImage(sheet,j%8*256,Math.floor(j/8)*256,256,256,0,0,64,64)
-    const data=ctx.getImageData(0,0,64,64).data
+const check=createCanvas(64,64).getContext('2d')
+for(let i=0;i<names.length;i++){
+  const sheet=await loadImage('../../entry/src/main/resources/base/media/guest_'+i+'.webp')
+  assert.equal(sheet.width,2048);assert.equal(sheet.height,4096)
+  sheets.push(sheet)
+  const quad=createCanvas(256,256).getContext('2d')
+  for(const [open,closed] of [[8,96],[80,112]])for(let n=0;n<16;n++){
+    const frames=[open+n,closed+n].map(f=>{
+      quad.clearRect(0,0,256,256)
+      quad.drawImage(sheet,f%8*256,Math.floor(f/8)*256,256,256,0,0,256,256)
+      const data=quad.getImageData(0,0,256,256).data
+      let p=data.length-1
+      while(p>0&&data[p]<165)p-=4
+      assert.ok(Math.abs((p>>10)-253)<=1,'floor '+i+' '+f)
+      return data
+    })
+    let affected=0
+    for(let p=0;p<256*145*4;p+=4)if(Math.abs(frames[0][p]-frames[1][p])>55)affected++
+    assert.ok(affected>=6,'missing blink '+i+' '+n)
+  }
+  for(let j=0;j<128;j++){
+    check.clearRect(0,0,64,64)
+    check.drawImage(sheet,j%8*256,Math.floor(j/8)*256,256,256,0,0,64,64)
+    const data=check.getImageData(0,0,64,64).data
     let area=0
-    for(let i=3;i<data.length;i+=4)if(data[i]>128) area++
-    assert(area>350&&area<3700,'blank or opaque frame '+j)
+    for(let p=3;p<data.length;p+=4)if(data[p]>128)area++
+    assert(area>260&&area<3700,'empty or opaque '+i+' / '+j)
   }
 }
-console.log('Checked',sheets.length*80,'frames')
-const gestures=[['慢走',1,16,80],['专属动作',9,16,120],['爱心',4,8,120],['挥手',3,8,120],['伸懒腰',5,8,120],['打盹',6,8,250],['欢呼',7,8,120],['提起',8,16,100],['待机',0,8,175]]
-const label=(s,x,y,style,color)=>{ctx.font=style+' "Microsoft YaHei", sans-serif';ctx.fillStyle=color;ctx.fillText(s,x,y)}
-const solo=process.argv.includes('--amon')
-if(solo)gestures.push(['往回走',1,16,80])
-for(const [action,row,count,delay] of gestures)for(let j=0;j<count;j++){
-  if(solo){
-    const back=action==='往回走'
-    const frame=row===1?8+(back?(16-j)%16:j):row*8+j%8
-    const x=row===1?(back?50-6.25*j:-50+6.25*j):50
-    ctx.fillStyle='#f3eee3';ctx.fillRect(0,0,376,342)
-    ctx.textAlign='left';label('阿蒙    /    时天使',20,31,'bold 16px','#4b3942')
-    ctx.textAlign='right';label(row===9?'扶镜 · 时钟倒转':action,357,31,'15px','#765730')
-    ctx.fillStyle='#e6dccb';ctx.beginPath();ctx.ellipse(188+x,305,75,6,0,0,Math.PI*2);ctx.fill()
-    ctx.drawImage(sheets[6],frame%8*256,Math.floor(frame/8)*256,256,256,60+x,50-(row===8?15:0),256,256)
-    const raw=ctx.getImageData(0,0,376,342).data,palette=quantize(raw,256,{format:'rgb565'})
-    gif.writeFrame(applyPalette(raw,palette,'rgb565'),376,342,{palette,delay,repeat:0})
-    continue
+console.log('Verified',128*sheets.length,'frames')
+const seq=[[0,8,155],[8,16,80],[72,8,122],[24,8,122],[32,8,122],[40,8,122],[48,8,200],[56,8,122],[64,8,100],[80,16,80]]
+for(const all of [false,true]){
+  const w=all?660:732,h=all?646:272,c=createCanvas(w,h),g=c.getContext('2d'),gif=GIFEncoder()
+  const order=all?[0,1,2,3,4,5,6,7,8]:[0,9,10]
+  for(const [base,count,delay] of seq)for(let j=0;j<count;j++){
+    g.fillStyle='#f6f5f9';g.fillRect(0,0,w,h)
+    for(const [k,i] of order.entries()){
+      const x=(k%3+.5)*w/3,y=Math.floor(k/3)*214+7,box=all?204:228,sz=all?152:192
+      const ground=y+sz+9
+      g.fillStyle=['#e0efee','#e9e2f4','#e6e7f1','#e2f0e1','#dde9f5','#f7e1df','#ece6d9','#ece0fd','#d8edff','#e1efe1','#f7e4e0'][i]
+      g.beginPath();g.roundRect(x-box/2,y,box,all?204:255,18);g.fill()
+      g.fillStyle='#ffffff99';g.beginPath();g.ellipse(x,ground-1,box*.42,7,0,0,Math.PI*2);g.fill()
+      const walk=base===8||base===80
+      const blink=walk&&[0,1].includes(j-(4+i%7))
+      const frame=walk?(blink?base===8?96:112:base)+(j+4)%16:base+j
+      const dx=!walk?0:(j-7.5)*sz*.025*(base===8?1:-1)
+      g.drawImage(sheets[i],frame%8*256,Math.floor(frame/8)*256,256,256,x-sz/2+dx,ground-sz,sz,sz)
+      g.fillStyle='#3c354b';g.textAlign='center';g.font='bold 16px "Microsoft YaHei",sans-serif'
+      g.fillText(!all&&i===0?'经典白衣':names[i],x,ground+(all?30:35))
+    }
+    const data=g.getImageData(0,0,w,h).data,palette=quantize(data,256,{format:'rgb565'})
+    gif.writeFrame(applyPalette(data,palette,'rgb565'),w,h,{palette,delay,repeat:0})
   }
-  ctx.fillStyle='#f4f3fa';ctx.fillRect(0,0,w,h)
-  ctx.textAlign='left';label('云海桌宠   /   书中来客',24,35,'bold 20px','#34304c')
-  ctx.textAlign='right';label(action,694,35,'bold 18px','#614697')
-  ctx.textAlign='center'
-  for(let i=0;i<6;i++){
-    const x=128+(i%3)*232,y=Math.floor(i/3)*222+56,foot=y+173
-    ctx.fillStyle=['#f3ede3','#ebe5fa','#e5e6f1','#e3efe7','#deebf4','#f5e4e4'][i]
-    ctx.beginPath();ctx.roundRect(x-111,y,222,211,20);ctx.fill()
-    ctx.fillStyle='#ffffff80';ctx.beginPath();ctx.ellipse(x,foot-3,92,7,0,0,Math.PI*2);ctx.fill()
-    const frame=row*8+j%(row===1?16:8)
-    const dx=row===1?(j-7.5)*4:0,dy=row===8?9:0
-    ctx.drawImage(sheets[i],frame%8*256,Math.floor(frame/8)*256,256,256,x-82+dx,foot-164-dy,164,164)
-    label(names[i],x,y+197,'bold 16px','#393755')
-  }
-  const raw=ctx.getImageData(0,0,w,h).data,palette=quantize(raw,256,{format:'rgb565'})
-  gif.writeFrame(applyPalette(raw,palette,'rgb565'),w,h,{palette,delay,repeat:0})
+  gif.finish();writeFileSync('../../docs/'+(all?'cast19':'wardrobe19')+'.gif',gif.bytes())
 }
-gif.finish()
-writeFileSync(solo?'../../docs/amon.gif':'../../docs/guests.gif',gif.bytes())

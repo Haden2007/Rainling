@@ -31,11 +31,11 @@ for(const custom of [true,false]){
     if(n%300===0)m.tap()
   }
 }
-for (let role=0;role<roles.length;role++) {
+for (let role=0;role<11;role++) {
   const sheet=readFileSync(new URL('shared/guest_'+role+'.webp',import.meta.url))
   assert.equal(sheet.toString('ascii',8,16),'WEBPVP8X')
   assert.equal(sheet.readUIntLE(24,3)+1,2048)
-  assert.equal(sheet.readUIntLE(27,3)+1,2560)
+  assert.equal(sheet.readUIntLE(27,3)+1,4096)
 }
 const actor=vm.runInContext('new Motion()',ctx)
 for(const row of [9,4,3,5,6,7,9]){
@@ -51,7 +51,7 @@ actor.dropped()
 const steps=new Set()
 for(let i=0;i<48;i++){
   actor.tick(50,300,108,true,false)
-  if(actor.walking)steps.add(actor.guestFrame(false))
+  if(actor.walking)steps.add(actor.guestFrame(false)>=96?actor.guestFrame(false)-88:actor.guestFrame(false))
 }
 assert.deepEqual([...steps].sort((a,b)=>a-b),Array.from({length:16},(_,i)=>i+8))
 const at=actor.x
@@ -62,13 +62,26 @@ actor.x=1
 actor.dropped()
 for(let i=0;i<13;i++)actor.tick(50,300,108,true,false)
 assert.ok(actor.x<1&&actor.mirror)
+actor.closed=0
 for(let step=0;step<16;step++){
   actor.cycle=step/16
-  assert.equal(actor.guestFrame(false,true),8+(16-step)%16)
-  assert.equal(actor.guestFrame(false,false),8+step)
+  for(const left of [true,false]){
+    actor.mirror=left
+    actor.closed=0
+    assert.equal(actor.guestFrame(false),(left?80:8)+step)
+    actor.closed=145
+    assert.equal(actor.guestFrame(false),(left?112:96)+step)
+  }
 }
+const idleActor=vm.runInContext('new Motion()',ctx)
+let closedFrames=0
+for(let i=0;i<180;i++){
+  idleActor.tick(50,300,108,false,false)
+  if(idleActor.guestFrame(false)===7)closedFrames++
+}
+assert.ok(closedFrames>=6 && closedFrames<=12)
 assert.equal(ctx.guestAction('右眼。'),'special')
 for (const [words,action] of Object.entries({'晚安':'nap','陪你':'heart','占卜':'special','成功':'cheer','放松':'stretch','你好':'wave'})){
   assert.equal(ctx.guestAction(words),action)
 }
-console.log('PASS  motion, seven atlases, taps, drag, 16 walk frames, speech reactions, 49 topics, commands, calculator')
+console.log('PASS  motion, eleven atlases and bilateral blinks, taps, drag, 16 walk frames, speech reactions, 49 topics, commands, calculator')

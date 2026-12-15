@@ -17,6 +17,7 @@ export function loadSkin(ctx: common.UIAbilityContext): void {
   directory = ctx.filesDir
   try {
     prefs = preferences.getPreferencesSync(ctx, { name: 'costumes' })
+    AppStorage.setOrCreate('uniform', prefs.getSync('uniform', 0) as number)
     AppStorage.setOrCreate('petPercent', prefs.getSync('petPercent', 100) as number)
     AppStorage.setOrCreate('walkGap', prefs.getSync('walkGap', 45) as number)
     AppStorage.setOrCreate('aiWalk', prefs.getSync('aiWalk', false) as boolean)
@@ -24,6 +25,15 @@ export function loadSkin(ctx: common.UIAbilityContext): void {
     if (reader >= 0 && reader < readers.length) switchReader(reader)
     else switchPet(prefs.getSync('whaleActive', false) as boolean)
   } catch (_) { switchPet(false) }
+}
+
+export function wearUniform(index: number): void {
+  if (index < 0 || index > 2) return
+  AppStorage.setOrCreate('uniform', index)
+  try {
+    prefs?.putSync('uniform', index)
+    prefs?.flushSync()
+  } catch (_) {}
 }
 
 export function saveSize(percent: number): void {

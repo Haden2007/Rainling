@@ -1,5 +1,3 @@
-import { Whale } from './Whale'
-import { Lift } from './Lift'
 import { track, progress, step } from '../core/Roam'
 import { Motion } from '../core/Motion'
 import { greet } from '../core/Chat'
@@ -22,7 +20,7 @@ export struct Stage {
   @StorageLink('walkGap') gap: number = 45
   @StorageLink('aiWalk') aiWalk: boolean = false
   @StorageLink('aiGap') aiGap: number = 0
-  @State beat: number = 0
+  @StorageLink('uniform') uniform: number = 0
   private held: boolean = false
   @StorageLink('walk') walk: boolean = true
   @StorageLink('skin') skin: string = ''
@@ -30,12 +28,10 @@ export struct Stage {
   @StorageLink('whale') whale: boolean = false
   @StorageLink('touchPose') @Watch('tapPose') touchPose: number = 0
   @StorageLink('pressed') pressed: boolean = false
-  private tapPose(): void { this.motion.tap() }
+  private tapPose(): void { this.motion.tap(this.rows === 3) }
   @StorageLink('pulse') @Watch('respond') pulse: number = 0
-  @State cycle: number = 0
   @State frame: number = 0
   @State guest: number = 0
-  @State flip: boolean = false
   @State left: number = 0
   @State side: number = 120
   @State trackWidth: number = 0
@@ -43,23 +39,10 @@ export struct Stage {
   private timer: number = -1
   private last: number = 0
 
-  private footOffset(): number {
-    if (this.reader >= 0 || (this.roaming && this.dragging)) return 0
-    if (!this.roaming && this.rows !== 3) return -2
-    if (this.rows !== 3) return 0
-    const baseline = this.roaming ? 417 : 405
-    if (this.whale && this.frame >= 3 && this.frame <= 8) return this.side * (baseline - 394) / 418
-    const feet = this.whale ? [405,405,405,392,393,394,396,396,394,402,392,401] :
-      [403,403,403,396,396,395,394,394,393,401,397,401]
-    return this.side * (baseline - (feet[this.frame] || 403)) / 418
-  }
-
-  private atlas(): Resource {
-    if (this.frame >= 3) return this.whale ? $r('app.media.whale_steps') : $r('app.media.dragon_steps')
-    return this.whale ? $r('app.media.whale') : $r('app.media.dragon')
-  }
-
   private castAtlas(): Resource {
+    if (this.reader < 0) return this.whale ? $r('app.media.guest_8') : $r('app.media.guest_7')
+    if (this.reader === 0 && this.uniform === 1) return $r('app.media.guest_9')
+    if (this.reader === 0 && this.uniform === 2) return $r('app.media.guest_10')
     switch (this.reader) {
       case 0: return $r('app.media.guest_0')
       case 1: return $r('app.media.guest_1')
@@ -81,7 +64,6 @@ export struct Stage {
     const distance = this.roaming ? track() : Math.max(0, this.trackWidth - this.side)
     if (this.roaming && (this.dragging || this.expanded || this.pressed)) this.motion.x = progress()
     if (this.roaming) {
-      if (this.dragging) this.beat = (now % 960) * Math.PI / 240
       if (this.held && !this.dragging) {
         this.motion.x = progress()
         this.motion.dropped()
@@ -92,9 +74,7 @@ export struct Stage {
     if (this.roaming && this.motion.walking) step(this.motion.x)
     this.last = now
     this.frame = this.motion.frame
-    if (this.reader >= 0) this.guest = this.motion.guestFrame(this.roaming && this.dragging, this.reader === 6)
-    if (this.whale && this.motion.walking) this.cycle = this.motion.cycle
-    this.flip = this.reader !== 6 && this.motion.mirror
+    this.guest = this.motion.guestFrame(this.roaming && this.dragging)
     this.left = this.roaming ? 0 : Math.round(distance * this.motion.x)
   }
 
@@ -119,19 +99,10 @@ export struct Stage {
       Ellipse().width(this.side * 0.54).height(this.side * 0.065).fill(this.roaming ? '#00000000' : '#29544599')
         .translate({ x: this.left + this.side * 0.23 })
       Stack({ alignContent: Alignment.TopStart }) {
-        if (this.reader >= 0) {
+        if (this.reader >= 0 || this.rows === 3) {
           Image(this.castAtlas()).objectFit(ImageFit.Fill)
-            .width(this.side * 8).height(this.side * 10)
+            .width(this.side * 8).height(this.side * 16)
             .position({ x: -(this.guest % 8) * this.side, y: -Math.floor(this.guest / 8) * this.side })
-        } else if (this.roaming && this.dragging && this.rows === 3) {
-          Lift({ whale: this.whale, side: this.side, beat: this.beat })
-        } else if (this.rows === 3 && this.whale && this.frame >= 3 && this.frame <= 8) {
-          Whale({ phase: this.cycle, side: this.side })
-        } else if (this.rows === 3) {
-          Image(this.atlas()).objectFit(ImageFit.Fill)
-            .width(this.side * 3).height(this.side * 3)
-            .position({ x: -(this.frame % 3) * this.side,
-              y: -Math.floor((this.frame % 9) / 3) * this.side })
         } else {
           Image(this.skin).objectFit(ImageFit.Fill)
             .width(this.side * 8 * 192 / 208).height(this.side * this.rows)
@@ -140,8 +111,8 @@ export struct Stage {
         }
       }
       .width(this.reader >= 0 || this.rows === 3 ? this.side : this.side * 192 / 208).height(this.side).clip(true)
-      .scale({ x: this.flip ? -1 : 1, y: 1 }).translate({ x: this.left, y: this.footOffset() })
-      .onClick(() => { if (!this.roaming) { greet(); if (this.reader < 0) this.motion.tap() } }).accessibilityText('和桌宠打招呼')
+      .translate({ x: this.left, y: 0 })
+      .onClick(() => { if (!this.roaming) { greet(); if (this.reader < 0) this.motion.tap(this.rows === 3) } }).accessibilityText('和桌宠打招呼')
     }
     .width('100%').height('100%').clip(true)
     .onAreaChange((_, area) => {

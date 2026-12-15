@@ -12,6 +12,8 @@ class Motion {
           travelled         = 0
           pause         = 1300
           phase         = 0
+          blinkWait         = 1600 + Math.random() * 1700
+          closed         = 0
           mood         = 18000
           pose         = ''
           tapIndex         = 0
@@ -24,20 +26,18 @@ class Motion {
     this.react(list[this.tapIndex++ % list.length])
   }
 
-  // Eight columns. Rows 1 and 2 form one full, distance-driven gait.
-  guestFrame(held         , fixedLens          = false)         {
+  // The two profiles include the same sixteen support and swing poses with eyelids shut.
+  guestFrame(held         )         {
     if (held) return 64 + Math.floor(this.phase / 96) % 8
     if (this.walking) {
-      // Preserve Amon's right-eye monocle by reversing the gait instead of reflecting his face.
-      const step = Math.floor(this.cycle * 16) % 16
-      return 8 + (fixedLens && this.mirror ? (16 - step) % 16 : step)
+      const start = this.closed > 0 ? (this.mirror ? 112 : 96) : (this.mirror ? 80 : 8)
+      return start + Math.floor(this.cycle * 16) % 16
     }
     if (this.pose === 'nap' || this.pose === 'rest') return 48 + Math.floor(this.phase / 255) % 8
     const row = this.pose === 'special' ? 9 : this.pose === 'wave' ? 3 : this.pose === 'heart' ? 4 :
       this.pose === 'stretch' ? 5 : this.pose === 'cheer' ? 7 : 0
     if (row) return row * 8 + Math.floor((1950 - this.pause) / 122) % 8
-    const t = this.phase % 3150
-    return t >= 3000 ? 7 : Math.floor(t / 429)
+    return this.closed > 0 ? 7 : Math.floor(this.phase / 325) % 7
   }
 
   wave()       { this.react('wave') }
@@ -80,6 +80,12 @@ class Motion {
   tick(delta        , track        , side        , roaming         , custom         , gapSeconds         = 45)       {
     const dt = Math.max(0, Math.min(120, delta))
     this.phase += dt
+    this.blinkWait -= dt
+    this.closed = Math.max(0, this.closed - dt)
+    if (this.blinkWait <= 0) {
+      this.closed = 145
+      this.blinkWait = 2350 + Math.random() * 2050
+    }
     this.pause = Math.max(0, this.pause - dt)
     if (this.pause === 0) this.pose = ''
     if (roaming) this.mood -= dt
@@ -95,7 +101,8 @@ class Motion {
     if (this.walking) {
       // One cycle covers 0.40 body heights. Legs stop when position stops.
       this.bout += dt
-      const advance = dt * 0.00032
+      const ramp = Math.min(1, this.bout / 240, Math.max(0, 5050 - this.bout) / 240)
+      const advance = dt * 0.00032 * (custom ? 1 : 0.4 + 0.6 * ramp)
       this.travelled += advance
       this.x += this.direction * side * advance / track
       if (this.x >= 1 || this.x <= 0) {
@@ -108,7 +115,7 @@ class Motion {
     }
     this.mirror = !custom && this.walking && this.direction < 0
     if (this.walking) {
-      const phase = (this.travelled / 0.4) % 1
+      const phase = (this.travelled / 0.4 + (custom ? 0 : 0.25)) % 1
       this.cycle = phase
       this.frame = custom ? (this.direction > 0 ? 8 : 16) + Math.floor(phase * 8) : 3 + Math.floor(phase * 6)
     } else {

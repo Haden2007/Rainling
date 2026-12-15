@@ -8,7 +8,7 @@ import { greet } from '../core/Chat'
 import { Stage, Composer } from './Stage'
 import { applyService, forgetDeep } from '../core/Vault'
 import { roam, sizeFor, resizePet } from '../core/Roam'
-import { saveSize, setPace, importSkin, resetSkin, switchPet } from '../core/Skin'
+import { wearUniform, saveSize, setPace, importSkin, resetSkin, switchPet } from '../core/Skin'
 import { clearChat, GREETING, send, transcript } from '../core/Chat'
 import { defaultModel, DEEP, GPT, LOCAL, LUNA, Message } from '../core/Protocol'
 
@@ -35,6 +35,7 @@ struct Index {
     this.timer = setInterval(() => { this.connected = online() }, 5000)
     this.scroller.scrollEdge(Edge.Top)
   }
+  @StorageLink('uniform') uniform: number = 0
   @StorageLink('reader') @Watch('newTopics') reader: number = -1
   @State topicIndex: number = 0
   @StorageLink('busy') busy: boolean = false
@@ -270,6 +271,10 @@ struct Index {
           Toggle({ type: ToggleType.Switch, isOn: this.walk }).selectedColor(readers[this.reader].accent)
             .onChange((value) => { this.walk = value })
           Blank()
+          if (this.reader === 0) {
+            this.pill('换装', () => { this.panel = '舞麟衣柜' })
+            Blank().width(8).layoutWeight(0)
+          }
           this.pill(this.aiWalk ? 'AI 节奏' : '间隔 ' + this.gap + ' 秒', () => {
             this.selection = this.gap
             this.panel = '散步节奏'
@@ -444,6 +449,17 @@ struct Index {
             this.pace()
           } else if (this.panel === '聊天设置') {
             this.settings()
+          } else if (this.panel === '舞麟衣柜') {
+            ForEach([0, 1, 2], (i: number) => {
+              Row({ space: 16 }) {
+                Image(i === 1 ? $r('app.media.suit_1') : i === 2 ? $r('app.media.suit_2') : $r('app.media.suit_0'))
+                  .width(112).height(128).objectFit(ImageFit.Contain)
+                Text(i === 0 ? '经典白衣' : i === 1 ? '史莱克校服' : '红围巾').fontWeight(FontWeight.Bold).fontColor(INK)
+                Blank()
+                Text(this.uniform === i ? '已穿戴' : '换上').fontColor('#186B63').fontSize(14)
+              }.width('100%').padding(12).borderRadius(18).backgroundColor(this.uniform === i ? '#DBF1EA' : '#FFFFFF')
+                .onClick(() => { wearUniform(i); this.close() })
+            })
           } else if (this.panel === '换装') {
             this.wardrobe()
           } else if (this.panel === '记录') {

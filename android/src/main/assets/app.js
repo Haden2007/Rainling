@@ -17,11 +17,10 @@ function getImg(name){
   return i
 }
 function loadArt(){
-  if(reader)art={still:getImg('guest_'+(role-2)+'.webp')}
-  else if(state.skin)art={skin:getImg('skin'+role+'?v='+skinVersion)}
+  if(!reader&&state.skin)art={skin:getImg('skin'+role+'?v='+skinVersion)}
   else{
-    const prefix=role?'whale':'dragon'
-    art={still:getImg(prefix+'.png'),move:getImg(prefix+'_steps.png')}
+    const slot=role===2&&state.uniform?8+state.uniform:role<2?7+role:role-2
+    art={still:getImg('guest_'+slot+'.webp')}
   }
   lastPaint=''
 }
@@ -30,57 +29,15 @@ function tile(img,col,row,cols,rows,x=0,y=0,w=418,h=418){
   const a=img.naturalWidth/cols,b=img.naturalHeight/rows
   c.drawImage(img,a*col,b*row,a,b,x,y,w,h)
 }
-function piece(img,col,row,x,y,w,h,angle=0,dy=0){
-  if(!img?.naturalWidth)return
-  const k=img.naturalWidth/1254
-  c.save()
-  c.translate(x+w/2,y+dy);c.rotate(angle*Math.PI/180)
-  c.drawImage(img,(col*418+x)*k,(row*418+y)*k,w*k,h*k,-w/2,0,w,h)
-  c.restore()
-}
-function lifted(beat){
-  c.save()
-  c.translate(209,80+2*Math.cos(beat));c.rotate(.12*Math.sin(beat/2));c.scale(.88,.88);c.translate(-209,-67)
-  const cut=role?336:334, left=role?192:204, knee=role?333:331, w=role?37:33
-  const kick=18*Math.sin(beat)
-  piece(art.move,2,0,0,cut,left,79)
-  piece(art.move,2,0,left+w*2,cut,418-left-w*2,79)
-  piece(art.move,2,0,left,knee,w,78,14+kick)
-  piece(art.move,2,0,left+w,knee,w,78,-14+kick)
-  piece(art.move,2,0,0,0,418,cut+1)
-  c.restore()
-  c.fillStyle='#ffc44b';c.font='54px sans-serif';c.fillText('✦',15,65+9*Math.cos(beat))
-}
-function draw(now){
-  const f=motion.frame
-  const guest=reader?motion.guestFrame(held,role===8):0
-  const key=reader?'guest'+guest+motion.mirror:held?now:role===1&&motion.walking?motion.cycle:f+'-'+motion.mirror
-  if(lastPaint===key)return
-  lastPaint=key;c.clearRect(0,0,418,418)
-  if(reader){
-    c.save()
-    if(motion.mirror&&role!==8){c.translate(418,0);c.scale(-1,1)}
-    tile(art.still,guest%8,Math.floor(guest/8),8,10)
-    c.restore()
-    return
-  }
-  if(art.skin){
+function draw(){
+  const f=art.skin?motion.frame:motion.guestFrame(held)
+  if(lastPaint===f)return
+  lastPaint=f;c.clearRect(0,0,418,418)
+  if(!art.skin)tile(art.still,f%8,Math.floor(f/8),8,16)
+  else{
     const rows=sheetRows(art.skin.naturalWidth,art.skin.naturalHeight)
     if(rows)tile(art.skin,f%8,Math.floor(f/8),8,rows,16,0,386,418)
-    return
   }
-  if(held){lifted(now*Math.PI/240);return}
-  c.save()
-  if(motion.mirror){c.translate(418,0);c.scale(-1,1)}
-  const feet=role?[405,405,405,392,393,394,396,396,394,402,392,401]:[403,403,403,396,396,395,394,394,393,401,397,401]
-  const whale=role===1&&motion.walking
-  c.translate(0,(floating?417:405)-(whale?394:feet[f]))
-  if(whale){
-    const t=motion.cycle,b=bounce(t)
-    drawLeg(c,t+.5,false,b);drawLeg(c,t,true,b)
-    piece(art.move,1,1,0,0,418,312,0,b);piece(art.move,1,1,0,311,206,42,0,b)
-  }else tile(f>=3?art.move:art.still,f%3,Math.floor(f%9/3),3,3)
-  c.restore()
 }
 function frame(){
   const now=performance.now(),dt=now-last;last=now
@@ -129,7 +86,7 @@ function sync(){
     motion=new Motion()
     if(floating)geometry(Phone.geometry())
   }
-  if(old?.role!==role||old?.skin!==state.skin)loadArt()
+  if(old?.role!==role||old?.skin!==state.skin||old?.uniform!==state.uniform)loadArt()
   if(pending&&pending.gen!==state.generation)pending=null
   const text=state.busy?'正在处理…':localText||mem.lines[role]||greeting()
   for(const id of ['speech','say','bubble'])if($(id).textContent!==text){$(id).textContent=text;$(id).scrollTop=0}
@@ -146,7 +103,7 @@ function sync(){
   document.querySelectorAll('#tabs button').forEach((b,i)=>b.classList.toggle('active',i===Math.min(role,2)))
   $('caption').textContent=reader?.era||''
   $('name').textContent=reader?reader.name+' · '+reader.title:nameOf(role)
-  $('dress').hidden=!!reader;$('pace').hidden=false
+  $('dress').hidden=!!reader&&role!==2;$('pace').hidden=false
   $('topics').hidden=!reader
   $('ask').textContent=reader?.scenes[topic]?.question||''
   $('ask').disabled=state.busy
@@ -174,7 +131,7 @@ function receive(event,data){
 }
 function tap(){
   Phone.touch()
-  motion.tap(!!reader)
+  motion.tap(!art.skin)
   if((reader||!floating)&&!state.busy){
     localText=reader?pick(reader.lines):pick(role?['听，贝壳里藏着海风。','咕噜！接住这串泡泡。','我带了一小块蓝莓蛋糕。']:['角有点痒，轻一点啦。','藏了颗星星，送你！','翅膀准备好啦！'])
     sync()
@@ -297,7 +254,8 @@ function panel(which){
         card.style.background='linear-gradient('+r.tint+',white)'
         if(id===role)card.style.borderColor=r.accent
         const portrait=elem('i','',card)
-        if(id===8)portrait.style.background="url('amon.png') center / contain no-repeat"
+        if(id===2)portrait.style.background="url(suit_"+state.uniform+".png) center / contain no-repeat"
+        else if(id===8)portrait.style.background="url('amon.png') center / contain no-repeat"
         else portrait.style.backgroundPosition=((id-2)%3)*50+'% '+Math.floor((id-2)/3)*100+'%'
         elem('b',r.name,card).style.color=r.accent
         elem('small',r.title,card)
@@ -313,6 +271,17 @@ function panel(which){
     check.type='checkbox';check.checked=state.auto;check.onchange=()=>Phone.change('auto',+check.checked)
     slider('最短休息时间','gap',5,300,5)
     elem('p','每次慢走约 5 秒。AI 回复可以给出 15 到 300 秒的休息时间，暂未给出时使用手动间隔。')
+  }else if(which==='skin'&&role===2){
+    elem('h3','舞麟衣柜')
+    const grid=elem('div','',$('body'),'grid')
+    for(const [i,title] of ['经典白衣','史莱克校服','红围巾'].entries()){
+      const card=btn('',()=>{Phone.change('uniform',i);closePanel()},grid,'card')
+      card.style.background='linear-gradient(#e2f3ef,white)'
+      if(state.uniform===i)card.style.borderColor=reader.accent
+      elem('i','',card).style.background='url(suit_'+i+'.png) center / contain no-repeat'
+      elem('b',title,card).style.color=reader.accent
+      elem('small',state.uniform===i?'已穿戴':'换上',card)
+    }
   }else if(which==='skin'){
     elem('h3',nameOf(role))
     elem('p','导入 1536 × 1872 或 1536 × 2288 的八列 PNG / WebP 动作图集，只保存在本机。')

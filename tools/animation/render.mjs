@@ -1,6 +1,8 @@
 // Offline animation renderer. Coordinates refer to 512-unit cells of the project's bookplate.
 // Each character has a separate rig. The ground is shared, including between left and right steps.
 import {createCanvas, Path2D, loadImage} from '@napi-rs/canvas'
+import {profile} from './side.mjs'
+import {gesture} from './poses.mjs'
 import {writeFileSync} from 'node:fs'
 import {fileURLToPath} from 'node:url'
 import assert from 'node:assert/strict'
@@ -291,9 +293,19 @@ function heart(x,y,size,color){
   })
 }
 function render(n,index){
+  if(index>=80||index>=8&&index<24){
+    const left=index>=80&&index<96||index>=112
+    return profile(n,index>=80?index%16:index-8,left,index>=96)
+  }
+  const pose=gesture(n,Math.floor(index/8),index%8)
+  if(pose)return pose
   id=n;rig=rigs[id]
   const row=Math.floor(index/8),walk=row===1||row===2
-  const s=physics(walk?1:row,walk?(index-8)/16:index%8/8)
+  const s=physics(row,row===0&&index!==7?index/7:index%8/8)
+  if(row===0){s.nod=.027*s.glide;s.bob=-5*s.pulse}
+  if(row===9){s.magic=s.pulse*s.pulse*(3-2*s.pulse);s.lean*=.65}
+  if(row===7){s.bob=5*Math.sin(s.u*2)-33*s.cheer}
+  if(row===5){s.nod-=.095*s.stretch;s.lean-=.035*s.stretch}
   const canvas=createCanvas(unit,unit);ctx=canvas.getContext('2d')
   ctx.scale(unit/512,unit/512)
   const scale=s.drag?.86:.93
@@ -326,33 +338,26 @@ function render(n,index){
   accents(s)
   return canvas
 }
-if(process.argv.includes('--proof')){
-  const proof=createCanvas(1536,1024)
-  const c=proof.getContext('2d')
-  c.fillStyle='#94b2c6';c.fillRect(0,0,1536,1024)
-  for(let i=0;i<6;i++)for(let j=0;j<4;j++)c.drawImage(render(i,[0,14,52,68][j]),i*256,j*256)
-  writeFileSync('../../docs/joints.png',proof.toBuffer('image/png'))
-  process.exit(0)
-}
-const frames=[0,7,9,14,20,28,36,44,52,60,68,76]
-const sheet=createCanvas(144*frames.length,rigs.length*144)
+const frames=[0,7,10,85,99,26,36,44,52,60,66,76]
+const sheet=createCanvas(112*frames.length,11*112)
 const preview=sheet.getContext('2d')
 preview.fillStyle='#e9e8f2';preview.fillRect(0,0,sheet.width,sheet.height)
-for(let n=0;n<rigs.length;n++){
-  const onlyAmon=process.argv.includes('--amon')&&n!==6
-  const atlas=createCanvas(unit*8,unit*10)
+const check=process.argv.includes('--preview')
+for(let n=0;n<11;n++){
+  const atlas=createCanvas(unit*8,unit*16)
   const panel=atlas.getContext('2d')
-  for(let j=0;j<80;j++){
-    if((onlyAmon||process.argv.includes('--preview'))&&!frames.includes(j))continue
+  for(let j=0;j<128;j++){
+    if(check&&!frames.includes(j))continue
     const frame=render(n,j)
+    if(!check&&j===0&&(n===0||n>=9))writeFileSync(dir+'suit_'+(n?n-8:0)+'.png',frame.toBuffer('image/png'))
     panel.drawImage(frame,j%8*unit,Math.floor(j/8)*unit)
-    if(frames.includes(j))preview.drawImage(frame,frames.indexOf(j)*144,n*144,144,144)
+    if(frames.includes(j))preview.drawImage(frame,frames.indexOf(j)*112,n*112,112,112)
   }
-  if(!onlyAmon&&!process.argv.includes('--preview')){
-    const out=atlas.toBuffer('image/webp',91)
+  if(!check){
+    const out=atlas.toBuffer('image/webp',90)
     assert(out.length>50000)
     writeFileSync(dir+'guest_'+n+'.webp',out)
     console.log('Rig',n,out.length)
   }
 }
-writeFileSync('../../docs/poses.png',sheet.toBuffer('image/png'))
+writeFileSync('../../docs/poses19.png',sheet.toBuffer('image/png'))

@@ -85,7 +85,7 @@ final class Portal {
     @JavascriptInterface public String state(){
         try{
             JSONObject o=new JSONObject();
-            o.put("role",prefs.getInt("role",0)).put("size",prefs.getInt("size",100)).put("gap",prefs.getInt("gap",45))
+            o.put("uniform",prefs.getInt("uniform",0)).put("role",prefs.getInt("role",0)).put("size",prefs.getInt("size",100)).put("gap",prefs.getInt("gap",45))
              .put("walk",prefs.getBoolean("walk",true)).put("auto",prefs.getBoolean("auto",false))
              .put("provider",prefs.getString("provider","离线")).put("model",prefs.getString("model",""))
              .put("deep",prefs.contains("DeepSeek")).put("open",prefs.contains("OpenAI"))
@@ -99,6 +99,7 @@ final class Portal {
         SharedPreferences.Editor edit=prefs.edit();
         switch(key){
             case "role": if(value<0||value>8)return;edit.putInt(key,value);generation++;busy=false;break;
+            case "uniform": if(value<0||value>2)return;edit.putInt(key,value);break;
             case "size":edit.putInt(key,Math.max(60,Math.min(200,value)));break;
             case "gap":edit.putInt(key,Math.max(5,Math.min(300,value)));break;
             case "walk":case "auto":edit.putBoolean(key,value!=0);break;
