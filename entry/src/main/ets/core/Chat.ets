@@ -1,6 +1,6 @@
 import { askLuna } from './Luna'
 import { http } from '@kit.NetworkKit'
-import { endpoint, Message, requestBody, readAnswer, explain, LOCAL, localReply, actionOf, spokenPart, LUNA } from './Protocol'
+import { endpoint, Message, requestBody, readAnswer, explain, LOCAL, localReply, actionOf, spokenPart, LUNA, directPlan, aiInterval } from './Protocol'
 
 export const GREETING = '我叫霜星。要一起去云上散步吗？'
 export function welcome(): string {
@@ -22,6 +22,7 @@ const AUTO_INTERVAL = 15 * 60 * 1000
 
 // One scheduler for both windows. No screen, microphone or background data collection.
 export function checkIdle(): void {
+  if (AppStorage.get<boolean>('expanded') || AppStorage.get<boolean>('dragging') || AppStorage.get<boolean>('typing')) return
   if (!AppStorage.get<boolean>('activeAI') || provider === LOCAL || (!secret && provider !== LUNA) ||
     AppStorage.get<boolean>('busy') || autoCount >= 4) return
   if (!AppStorage.get<boolean>('front') && AppStorage.get<string>('floating') !== 'on') return
@@ -54,6 +55,8 @@ export function clearChat(): void {
   generation++
   if (inflight) inflight.destroy()
   inflight = undefined
+  AppStorage.setOrCreate('aiGap', 0)
+  AppStorage.setOrCreate('draft', '')
   transcript = []
   AppStorage.setOrCreate('busy', false)
   speak(welcome())
@@ -85,15 +88,19 @@ export async function send(text: string, proactive: boolean = false): Promise<vo
   const user = new Message('user', prompt)
   const previous = transcript
   if (!proactive) transcript = previous.concat([user])
-  if (!proactive) speak('让我想一想…', 'rest')
+  const steps: string[] = proactive ? [] : directPlan(prompt)
+  if (!proactive) speak(steps.length ? '正在操作平板…' : '让我想一想…', 'rest')
   let answer = ''
   let failure = ''
   try {
-    if (provider === LOCAL) {
+    if (steps.length) {
+      answer = await askLuna('', (): boolean => id === generation, steps)
+      if (!answer) failure = '没有收到操作结果，请检查 USB 调试和电脑上的桌宠助手。'
+    } else if (provider === LOCAL) {
       answer = localReply(prompt, AppStorage.get<boolean>('whale') === true)
     } else if (provider === LUNA) {
       answer = await askLuna(requestBody(provider, model, previous, prompt,
-        AppStorage.get<boolean>('whale') === true), (): boolean => id === generation)
+        AppStorage.get<boolean>('whale') === true, AppStorage.get<boolean>('aiWalk') === true), (): boolean => id === generation)
       if (!answer) failure = 'Luna 暂时无法连接。请检查电脑上的调试连接和 Codex 登录状态。'
     } else {
       const req = http.createHttp()
@@ -101,7 +108,7 @@ export async function send(text: string, proactive: boolean = false): Promise<vo
       const response = await req.request(endpoint(provider), {
         method: http.RequestMethod.POST,
         header: { 'Content-Type': 'application/json', 'Authorization': 'Bearer ' + secret },
-        extraData: requestBody(provider, model, previous, prompt, AppStorage.get<boolean>('whale') === true),
+        extraData: requestBody(provider, model, previous, prompt, AppStorage.get<boolean>('whale') === true, AppStorage.get<boolean>('aiWalk') === true),
         expectDataType: http.HttpDataType.STRING, usingCache: false,
         maxRedirects: 0, connectTimeout: 12000, readTimeout: 50000, maxLimit: 1024 * 1024
       })
@@ -124,12 +131,15 @@ export async function send(text: string, proactive: boolean = false): Promise<vo
         speak(failure)
       } else {
         const line = spokenPart(answer)
+        const duration = aiInterval(answer)
+        if (duration && AppStorage.get<boolean>('aiWalk')) AppStorage.setOrCreate('aiGap', duration)
         transcript = transcript.concat([new Message('assistant', line)]).slice(-40)
         speak(line, actionOf(answer))
-        if (proactive || (AppStorage.get<string>('floating') === 'on' && !AppStorage.get<boolean>('front'))) {
+        if (proactive || (AppStorage.get<string>('floating') === 'on' && (!AppStorage.get<boolean>('front') || AppStorage.get<boolean>('fromPet')))) {
           AppStorage.setOrCreate('announcement', id)
         }
       }
     }
   }
 }
+

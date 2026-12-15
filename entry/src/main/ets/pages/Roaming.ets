@@ -1,11 +1,60 @@
 import { Stage, Composer } from './Stage'
-import { expand, dismiss, startDrag, drag } from '../core/Roam'
+import { expand, dismiss, startDrag, drag, bottom } from '../core/Roam'
 import { switchPet } from '../core/Skin'
 import { send, GREETING } from '../core/Chat'
 
 @Entry
 @Component
 struct Roaming {
+  @StorageLink('touchPose') touchPose: number = 0
+  @StorageLink('pressed') pressed: boolean = false
+  @StorageLink('petShift') petShift: number = 0
+  private hold: number = -1
+  private finger: number = -1
+  private downX: number = 0
+  private downY: number = 0
+  private touch(event: TouchEvent): void {
+    const point = event.changedTouches[0]
+    if (event.type === TouchType.Cancel) {
+      clearTimeout(this.hold)
+      this.finger = -1
+      this.dragging = false
+      this.releaseTouch()
+      return
+    }
+    if (!point) return
+    if (event.type === TouchType.Down && this.finger === -1) {
+      clearTimeout(this.waitTap)
+      this.pressed = true
+      this.finger = point.id
+      this.downX = point.displayX
+      this.downY = point.displayY
+      if (!this.expanded) {
+        this.hold = setTimeout(() => {
+          if (this.finger < 0 || this.expanded) return
+          startDrag(this.downX, this.downY)
+          this.dragging = true
+        }, 380)
+      }
+    } else if (this.finger === point.id) {
+      if (this.dragging) drag(point.displayX, point.displayY)
+      else if (Math.abs(point.displayX - this.downX) + Math.abs(point.displayY - this.downY) > 10) {
+        clearTimeout(this.hold)
+      }
+      if (event.type === TouchType.Up) {
+        clearTimeout(this.hold)
+        this.finger = -1
+        this.dragging = false
+        this.releaseTouch()
+      }
+    }
+  }
+  private waitTap: number = -1
+  private releaseTouch(): void {
+    clearTimeout(this.waitTap)
+    this.waitTap = setTimeout(() => { this.pressed = false }, 350)
+  }
+
   @StorageLink('expanded') expanded: boolean = false
   @StorageLink('walk') walk: boolean = true
   @StorageLink('whale') whale: boolean = false
@@ -13,22 +62,32 @@ struct Roaming {
   @StorageLink('dragging') dragging: boolean = false
   @StorageLink('bubble') bubble: boolean = false
   @StorageLink('announcement') @Watch('announce') announcement: number = 0
+  @StorageLink('tailX') tailX: number = 120
   private hide: number = -1
+  private chat(): void {
+    clearTimeout(this.hide)
+    expand(true, false)
+  }
 
   private announce(): void {
-    if (this.expanded || this.dragging) return
+    if ((this.expanded && !this.bubble) || this.dragging) return
     expand(true, true)
     clearTimeout(this.hide)
-    this.hide = setTimeout(() => { if (this.bubble) expand(false) }, 8500)
+    this.hide = setTimeout(() => { if (this.bubble) expand(false) }, 12000)
   }
-  aboutToDisappear(): void { clearTimeout(this.hide) }
+  aboutToDisappear(): void { clearTimeout(this.hide); clearTimeout(this.hold); clearTimeout(this.waitTap); this.pressed = false; this.dragging = false }
 
   build() {
     Column() {
       if (this.bubble) {
-        Text(this.speech).fontSize(14).lineHeight(20).fontColor('#382954').maxLines(2)
-          .textOverflow({ overflow: TextOverflow.Ellipsis }).padding(10).borderRadius(16)
-          .height(66).backgroundColor('#F9F8F5FF').onClick(() => expand(false))
+        Stack({ alignContent: Alignment.TopStart }) {
+          Row().width(13).height(13).backgroundColor('#FFFCFAFF')
+            .rotate({ angle: 45 }).position({ x: this.tailX, y: 72 })
+          Text(this.speech).fontSize(14).lineHeight(20).fontColor('#382954').maxLines(3)
+            .textOverflow({ overflow: TextOverflow.Ellipsis }).padding({ left: 14, right: 14, top: 8, bottom: 8 })
+            .width('100%').height(79).borderRadius(19).backgroundColor('#FFFCFAFF')
+            .border({ width: 1, color: '#E3DAF5' })
+        }.width('100%').height(90).onClick(() => this.chat())
       } else if (this.expanded) {
         Column({ space: 6 }) {
           Row() {
@@ -37,6 +96,8 @@ struct Roaming {
             Blank()
             Text(this.walk ? '停下' : '散步').fontColor('#413169').fontSize(13)
               .onClick(() => { this.walk = !this.walk })
+            Blank()
+            Text('贴底').fontColor('#413169').fontSize(13).onClick(() => bottom())
             Blank()
             Text('收起').fontColor('#413169').fontSize(13).onClick(() => expand(false))
             Blank()
@@ -51,17 +112,18 @@ struct Roaming {
       Stack() {
         Stage({ roaming: true }).hitTestBehavior(HitTestMode.None)
       }.width(108).height(108)
+      .translate({ x: this.petShift })
+      .onTouch((event: TouchEvent) => this.touch(event))
       .priorityGesture(GestureGroup(GestureMode.Exclusive,
-        PanGesture({ distance: 5 })
-          .onActionStart((event: GestureEvent) => {
-            if (event.fingerList[0]) {
-              this.dragging = true
-              startDrag(event.fingerList[0])
-            }
-          })
-          .onActionUpdate((event: GestureEvent) => { if (event.fingerList[0]) drag(event.fingerList[0]) })
-          .onActionEnd(() => { this.dragging = false }).onActionCancel(() => { this.dragging = false }),
-        TapGesture().onAction(() => { expand(!this.expanded) })
+        LongPressGesture({ duration: 380, repeat: false }).onAction(() => {}),
+        TapGesture({ count: 2 }).onAction(() => {
+          this.pressed = false
+          this.chat()
+        }),
+        TapGesture({ count: 1 }).onAction(() => {
+          this.pressed = false
+          this.touchPose++
+        })
       ))
     }.width('100%').height('100%').backgroundColor(Color.Transparent)
   }

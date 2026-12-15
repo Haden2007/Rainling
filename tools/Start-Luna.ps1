@@ -10,8 +10,10 @@ else {
   $env:RAINLING_CODEX=Join-Path $app.InstallLocation 'app\resources\codex.exe'
 }
 $node=Join-Path $studio 'tools\node\node.exe'
-if (-not ((& $env:RAINLING_HDC list targets) -contains $Serial)) {throw "Emulator unavailable: $Serial"}
+if ($Serial -notmatch '^(127\.0\.0\.1:\d+|[A-Za-z0-9_-]{6,64})$') {throw 'Invalid target'}
+if (-not ((& $env:RAINLING_HDC list targets) -contains $Serial)) {throw "Device unavailable: $Serial"}
 $running=Get-CimInstance Win32_Process -Filter "Name='node.exe'" | Where-Object { $_.CommandLine -like "*Rainling*tools*luna.mjs*$Serial*" }
 if ($running) { Write-Output "Luna already running: $($running.ProcessId)"; return }
-$proc=Start-Process -WindowStyle Hidden -FilePath $node -WorkingDirectory $PSScriptRoot -ArgumentList @('"' + (Join-Path $PSScriptRoot 'luna.mjs') + '" ' + $Serial) -RedirectStandardOutput "$PSScriptRoot\luna.log" -RedirectStandardError "$PSScriptRoot\luna-error.log" -PassThru
+$label=if ($Serial.StartsWith('127.')) { 'luna' } else { 'tablet' }
+$proc=Start-Process -WindowStyle Hidden -FilePath $node -WorkingDirectory $PSScriptRoot -ArgumentList @('"' + (Join-Path $PSScriptRoot 'luna.mjs') + '" ' + $Serial) -RedirectStandardOutput "$PSScriptRoot\$label.log" -RedirectStandardError "$PSScriptRoot\$label-error.log" -PassThru
 Write-Output "Luna bridge PID $($proc.Id)"

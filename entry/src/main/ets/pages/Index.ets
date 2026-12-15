@@ -2,7 +2,7 @@ import { LengthMetrics } from '@kit.ArkUI'
 import { common } from '@kit.AbilityKit'
 import { Stage, Composer } from './Stage'
 import { roam } from '../core/Roam'
-import { importSkin, resetSkin, switchPet } from '../core/Skin'
+import { setPace, importSkin, resetSkin, switchPet } from '../core/Skin'
 import { clearChat, configure, GREETING, send, transcript } from '../core/Chat'
 import { defaultModel, DEEP, GPT, LOCAL, LUNA, Message } from '../core/Protocol'
 
@@ -16,6 +16,10 @@ const BLUE = '#286CB2'
 struct Index {
   @StorageLink('whale') whale: boolean = false
   @StorageLink('front') front: boolean = true
+  @StorageLink('walkGap') gap: number = 45
+  @StorageLink('aiWalk') aiWalk: boolean = false
+  @StorageLink('aiGap') aiGap: number = 0
+  @State selection: number = 45
   @StorageLink('walk') walk: boolean = true
   @StorageLink('rows') rows: number = 3
   @StorageLink('floating') floating: string = 'off'
@@ -44,6 +48,7 @@ struct Index {
   }
 
   private close(): void {
+    if (this.panel === '散步节奏') setPace(this.selection, this.aiWalk)
     this.token = ''
     this.notice = ''
     this.panel = ''
@@ -67,6 +72,50 @@ struct Index {
       .fontColor(this.chosen(title) ? '#FFFFFF' : INK).height(36).padding({ left: 11, right: 11 })
       .backgroundColor(this.chosen(title) ? (this.whale ? BLUE : PURPLE) : '#FFFFFFFF')
       .onClick(action)
+  }
+
+  @Builder
+  pace() {
+    Column({ space: 18 }) {
+      Row({ space: 10 }) {
+        Text('由 AI 决定').fontSize(18).fontWeight(FontWeight.Medium).fontColor(INK)
+        Blank()
+        Toggle({ type: ToggleType.Switch, isOn: this.aiWalk })
+          .selectedColor(this.whale ? BLUE : PURPLE)
+          .onChange((value) => setPace(this.selection, value))
+      }.width('100%')
+      if (this.aiWalk) {
+        Text(this.aiGap ? '当前休息 ' + this.aiGap + ' 秒' : '等待下次 AI 回复，暂用 ' + this.gap + ' 秒')
+          .fontColor(this.whale ? BLUE : PURPLE).fontSize(20)
+        Text('AI 会在聊天或主动陪伴时选择 15 秒到 5 分钟的休息时间。无需额外调用模型。')
+          .fontColor(MUTED).fontSize(14).lineHeight(22)
+      } else {
+        Row() {
+          Text('两次散步之间至少休息').fontColor(INK).fontSize(16)
+          Blank()
+          Text(this.selection + ' 秒').fontSize(21).fontColor(this.whale ? BLUE : PURPLE)
+        }.width('100%')
+        Slider({ value: this.selection, min: 5, max: 300, step: 5 })
+          .selectedColor(this.whale ? BLUE : PURPLE)
+          .onChange((value, mode) => {
+            this.selection = Math.round(value)
+            if (mode === SliderChangeMode.End || mode === SliderChangeMode.Click) setPace(this.selection, false)
+          })
+        Row() {
+          ForEach([15, 45, 90, 180], (seconds: number) => {
+            Button(seconds + ' 秒').height(34).fontSize(14)
+              .backgroundColor(this.selection === seconds ? PURPLE : '#EFEAFB')
+              .fontColor(this.selection === seconds ? '#FFFFFF' : INK)
+              .onClick(() => {
+                this.selection = seconds
+                setPace(seconds, false)
+              })
+          })
+        }.width('100%').justifyContent(FlexAlign.SpaceBetween)
+      }
+      Text('每次慢走约 5 秒，遇到屏幕边缘也会停下。长按拖动后，松手会沿新高度走一小段。')
+        .fontSize(14).lineHeight(22).fontColor(MUTED)
+    }.width('100%').alignItems(HorizontalAlign.Start).backgroundColor('#FFFFFF').padding(18).borderRadius(22)
   }
 
   @Builder
@@ -106,6 +155,11 @@ struct Index {
         Toggle({ type: ToggleType.Switch, isOn: this.walk }).selectedColor(this.whale ? BLUE : PURPLE)
           .onChange((value) => { this.walk = value }).scale({ x: 0.86, y: 0.86 })
         Blank()
+        this.pill(this.aiWalk ? 'AI 节奏' : '间隔 ' + this.gap + ' 秒', () => {
+          this.selection = this.gap
+          this.panel = '散步节奏'
+        })
+        Blank().width(6).layoutWeight(0)
         this.pill('换装', () => { this.panel = '换装' })
         Blank().width(8).layoutWeight(0)
         this.pill('记录', () => { this.panel = '记录'; this.refresh() })
@@ -114,7 +168,7 @@ struct Index {
         Row() {
           Column({ space: 4 }) {
             Text('AI 主动陪伴').fontColor(INK).fontSize(15)
-            Text('空闲 2 分钟后可主动说话，间隔至少 15 分钟。每次启动最多 4 次，已用 ' + this.autoCount + ' 次。会消耗额度。')
+            Text('空闲 2 分钟后弹出气泡，间隔至少 15 分钟。每次启动最多 4 次，已用 ' + this.autoCount + ' 次。会消耗额度。')
               .fontColor(MUTED).fontSize(12).lineHeight(17)
           }.layoutWeight(1).alignItems(HorizontalAlign.Start)
           Toggle({ type: ToggleType.Switch, isOn: this.activeAI }).selectedColor(this.whale ? BLUE : PURPLE)
@@ -126,13 +180,15 @@ struct Index {
         .backgroundColor(this.whale ? BLUE : PURPLE).fontColor('#FFFFFF')
         .onClick(() => roam(this.contextOfPage(), this.getUIContext().vp2px(100) / 100))
       Text(this.floatHint || (this.floating === 'on' ? '已开启，回到桌面后也能一起散步。' :
-        '拖动角色换位置，轻触聊天、换角色或退出。'))
+        '单击做动作，双击聊天，点外侧收起。长按拖动，松手后沿新高度散步。'))
         .fontSize(12).fontColor(MUTED).textAlign(TextAlign.Center).lineHeight(18)
     }.width('100%')
   }
 
   @Builder
   settings() {
+    Text('连接电脑助手后，明确的平板指令会直接执行，例如「打开计算器并查看电量」。聊天和主动陪伴不会操作设备。')
+      .fontColor(MUTED).fontSize(14).lineHeight(21)
     Flex({ wrap: FlexWrap.Wrap, space: { main: LengthMetrics.vp(5), cross: LengthMetrics.vp(5) } }) {
       ForEach([LUNA, DEEP, GPT, LOCAL], (item: string) => {
         this.pill(item, () => {
@@ -146,7 +202,7 @@ struct Index {
     }
     if (this.service === LUNA) {
       Text('GPT-6-Luna  ·  本机 Codex').fontColor(INK).fontSize(17)
-      Text('通过本机调试通道发送本次消息和最近 5 轮对话。需要保持模拟器与电脑连接，使用电脑上的 Codex 账号额度，无需填写密钥。')
+      Text('通过本机调试通道发送本次消息和最近 5 轮对话。需要保持平板或模拟器与电脑连接，使用电脑上的 Codex 账号额度，无需填写密钥。')
         .fontColor(MUTED).fontSize(14).lineHeight(22)
     } else if (this.service !== LOCAL) {
       Text('模型名称').fontColor(INK)
@@ -217,7 +273,9 @@ struct Index {
       }
       Scroll(this.scroller) {
         Column({ space: 16 }) {
-          if (this.panel === '聊天设置') {
+          if (this.panel === '散步节奏') {
+            this.pace()
+          } else if (this.panel === '聊天设置') {
             this.settings()
           } else if (this.panel === '换装') {
             this.wardrobe()

@@ -1,4 +1,5 @@
-// Local simulator only. No network listener or exported account tokens.
+// One explicitly selected USB device or local emulator. No network listener or exported account tokens.
+import { runPlan } from './device.mjs'
 import { execFile, spawn } from 'node:child_process'
 import { promisify } from 'node:util'
 import { mkdtemp, writeFile, rm } from 'node:fs/promises'
@@ -8,7 +9,14 @@ const run = promisify(execFile)
 const hdc = process.env.RAINLING_HDC || 'hdc.exe'
 const codex = process.env.RAINLING_CODEX || 'codex.exe'
 const serial = process.argv[2] || '127.0.0.1:5555'
-if (!/^127\.0\.0\.1:\d+$/.test(serial)) throw Error('Only local emulators are supported')
+if (!/^127\.0\.0\.1:\d+$/.test(serial)) {
+  if (!/^[A-Za-z0-9_-]{6,64}$/.test(serial)) throw Error('Invalid target')
+  const devices=(await run(hdc,['list','targets','-v'],{windowsHide:true})).stdout
+  if(!devices.split(/\r?\n/).some(line=>{
+    const fields=line.trim().split(/\s+/)
+    return fields[0]===serial && fields[1]==='USB' && fields[2]==='Connected'
+  })) throw Error('Selected USB device is not connected')
+}
 const bundle = 'com.rainling.skypet'
 const cache = 'data/storage/el2/base/haps/entry/cache/'
 const work = await mkdtemp(join(tmpdir(), 'rainling-'))
@@ -44,7 +52,7 @@ function talk(messages) {
     child.on('error',reject)
     child.on('close',code=>code || !result.trim()?reject(Error('Luna unavailable')):resolve(result.trim().slice(0,4000)))
     child.stdin.on('error',()=>{})
-    child.stdin.end('仅作为桌宠进行纯文本聊天。禁止使用工具、访问文件或执行命令。以下 JSON 为对话，第一条是角色扮演设定。只输出角色的简短回复和动作前缀。\n'+JSON.stringify(content))
+    child.stdin.end('你为桌宠生成对话和动作。禁止使用工具、读取文件、执行命令。遵循第一条角色设定。设备操作已由本地模块单独处理。禁止声称执行了操作。以下为对话 JSON。\n'+JSON.stringify(content))
   })
 }
 let last='', failures=0, active=true, heartbeat=0
@@ -65,9 +73,15 @@ try {
         if(q.id!==last && /^\d{13}$/.test(q.id) && Math.abs(Date.now()-Number(q.id))<20000 && Array.isArray(q.messages)) {
           last=q.id
           let reply=''
-          try { reply=await talk(q.messages) } catch { console.warn('Luna request failed') }
+          try {
+            if(q.kind==='device' && q.messages.length===0) {
+              reply=await runPlan(q.steps,device)
+            } else if(q.kind==='chat' && q.messages.length) {
+              reply=await talk(q.messages)
+            }
+          } catch { console.warn('Request failed') }
           await deliver('luna.response',{id:q.id,reply})
-          console.log(reply?'Luna replied':'Luna unavailable')
+          console.log(q.kind==='device'?'Device plan processed':reply?'Luna replied':'Luna unavailable')
         }
       }
     } catch { failures++ }

@@ -7,87 +7,116 @@ main{width:min(840px,94vw);padding:28px;background:#ffffffab;border:1px solid wh
 header,nav{display:flex;align-items:center;gap:10px;flex-wrap:wrap}header{justify-content:space-between}h1{font-size:23px;margin:0}small{color:#716888;font-size:13px}button{font:inherit;font-size:14px;padding:10px 16px;border:0;border-radius:99px;background:#eae6f8;color:#513c8a;cursor:pointer}button[aria-pressed=true]{background:#6651b2;color:white}
 section{margin:20px 0;background:linear-gradient(#c6bbfa,#ffede9);border-radius:20px;position:relative;overflow:hidden;height:clamp(230px,48vh,410px)}section.sea{background:linear-gradient(#9ad8ff,#ecfaff)}
 section:before{position:absolute;inset:0;background:url('entry/src/main/resources/base/media/horizon.svg') center bottom/cover;content:''}
-canvas{position:absolute;left:0;bottom:6%;cursor:grab;touch-action:none}canvas:active{cursor:grabbing}nav{justify-content:center}
-</style><main><header><h1>云海桌宠</h1><small>动作预览 · 点击挥手，拖动换位置</small></header>
+canvas{position:absolute;left:0;bottom:0;cursor:grab;touch-action:none}canvas:active{cursor:grabbing}nav{justify-content:center}
+</style><main><header><h1>云海桌宠</h1><small>动作预览 · 单击做动作，长按拖动</small></header>
 <section><canvas width=418 height=418></canvas></section>
 <nav><button aria-pressed=true>龙娘 · 霜星</button><button>鲸鱼娘 · 蓝汐</button><button>暂停散步</button><button>小憩</button></nav></main>
 <script>
-// All distances are in vp. Using elapsed time keeps stride speed stable across screen sizes.
+// Atlas indices 0–2 are neutral, blink, wave. 3–8 are the stroll, 9–11 are additional poses.
 class Motion {
   x         = 0.5
   direction         = 1
-  step         = 0
   frame         = 0
   mirror          = false
   walking          = false
-          pause         = 1200
+  cycle         = 0
+          bout         = 0
+          resting          = false
+          sinceStop         = 0
+          travelled         = 0
+          pause         = 1300
           phase         = 0
-          greeting         = 0
-          rest         = 0
-          mood         = 12000
-          stride         = 0.88
+          mood         = 18000
+          pose         = ''
+          tapIndex         = 0
+          reactions           = ['heart', 'wave', 'stretch', 'nap', 'cheer']
+
+  tap()       {
+    this.react(this.reactions[this.tapIndex++ % this.reactions.length])
+  }
+
+  wave()       { this.react('wave') }
 
   react(action        )       {
-    this.rest = 0
-    if (action === 'rest') {
-      this.greeting = 0
-      this.rest = 5200
-      this.pause = this.rest
-    } else if (action === 'walk') {
-      this.pause = 0
-      this.greeting = 0
-      this.stride = 0.98
-    } else {
-      this.wave()
-    }
-    this.mood = 16000
-  }
-
-  wave()       {
-    this.rest = 0
-    this.greeting = 1100
-    this.pause = 1100
     this.walking = false
+    this.pose = action
+    this.pause = action === 'walk' ? 0 : action === 'rest' ? 4800 : action === 'nap' ? 3500 : 1950
+    this.mood = 18000
+    this.travelled = 0
   }
 
-  tick(delta        , track        , side        , roaming         , custom         )       {
-    const dt = Math.max(0, Math.min(160, delta))
-    this.phase += dt
-    this.rest = Math.max(0, this.rest - dt)
-    this.mood -= dt
-    if (this.mood <= 0 && roaming) {
-      const choice = Math.random()
-      if (choice < 0.38) this.react('rest')
-      else if (choice < 0.66) this.wave()
-      else this.direction *= -1
-      this.mood = 14000 + Math.random() * 23000
-      this.stride = 0.55 + Math.random() * 0.45
+  dropped()       {
+    this.pause = 550
+    this.pose = ''
+    this.resting = false
+    this.bout = 0
+    this.travelled = 0
+    if (this.x < 0.02) this.direction = 1
+    if (this.x > 0.98) this.direction = -1
+  }
+
+          gesture(custom         )         {
+    if (this.pose === 'nap' || this.pose === 'rest') {
+      if (custom) return 0
+      if (this.pause < 440) return 11
+      return this.pause > 3100 && this.pose === 'nap' ? 1 : 10
     }
-    this.greeting = Math.max(0, this.greeting - dt)
+    if (this.pose === 'heart' || this.pose === 'stretch' || this.pose === 'cheer' || this.pose === 'wave') {
+      const elapsed = 1950 - this.pause
+      if (custom) return 24 + Math.floor(elapsed / 215) % 4
+      if (this.pose === 'wave') return this.pause < 200 ? 0 : 2
+      if (elapsed < 140 || this.pause < 190) return 1
+      if (this.pose === 'cheer') return Math.floor(elapsed / 435) % 2 === 0 ? 2 : 11
+      return this.pose === 'heart' ? 9 : 11
+    }
+    return custom ? Math.floor(this.phase / 240) % 6 : (this.phase % 3600 > 3440 ? 1 : 0)
+  }
+
+  tick(delta        , track        , side        , roaming         , custom         , gapSeconds         = 45)       {
+    const dt = Math.max(0, Math.min(120, delta))
+    this.phase += dt
     this.pause = Math.max(0, this.pause - dt)
-    this.walking = roaming && this.pause === 0 && track > 3 && side > 0
+    if (this.pause === 0) this.pose = ''
+    if (roaming) this.mood -= dt
+    if (this.mood <= 0 && this.pause === 0) {
+      this.react(Math.random() < 0.5 ? 'nap' : Math.random() < 0.5 ? 'wave' : 'stretch')
+      this.mood = 19000 + Math.random() * 18000
+    }
+    if (this.resting) {
+      this.sinceStop += dt
+      if (this.sinceStop >= gapSeconds * 1000) this.resting = false
+    }
+    this.walking = roaming && !this.resting && this.pause === 0 && track > 3 && side > 0
     if (this.walking) {
-      this.step += dt
-      this.x += this.direction * (side * this.stride * dt / 1000) / track
+      // One cycle covers 0.40 body heights. Legs stop when position stops.
+      this.bout += dt
+      const advance = dt * 0.00032
+      this.travelled += advance
+      this.x += this.direction * side * advance / track
       if (this.x >= 1 || this.x <= 0) {
         this.x = Math.min(1, Math.max(0, this.x))
         this.direction *= -1
-        this.walking = false
-        this.step = 0
-        this.pause = 1800 + Math.random() * 3100
+        this.finish()
+      } else if (this.bout >= 5000) {
+        this.finish()
       }
     }
     this.mirror = !custom && this.walking && this.direction < 0
     if (this.walking) {
-      this.frame = custom ? (this.direction > 0 ? 8 : 16) + Math.floor(this.step / 95) % 8 :
-        3 + Math.floor(this.step / 115) % 6
-    } else if (this.rest > 0) {
-      this.frame = custom ? 0 : 1
-    } else if (this.greeting > 0) {
-      this.frame = custom ? 24 + Math.floor((1100 - this.greeting) / 145) % 4 : 2
+      const phase = (this.travelled / 0.4) % 1
+      this.cycle = phase
+      this.frame = custom ? (this.direction > 0 ? 8 : 16) + Math.floor(phase * 8) : 3 + Math.floor(phase * 6)
     } else {
-      this.frame = custom ? Math.floor(this.phase / 185) % 6 : (this.phase % 3500 > 3340 ? 1 : 0)
+      this.frame = this.gesture(custom)
     }
+  }
+
+          finish()       {
+    this.walking = false
+    this.travelled = 0
+    this.bout = 0
+    this.resting = true
+    this.sinceStop = 0
   }
 }
 
@@ -96,22 +125,119 @@ function sheetRows(width        , height        )         {
   return height === 2288 ? 11 : (height === 1872 ? 9 : 0)
 }
 
+// Coordinates are expressed in one 418-unit atlas tile.
+function drawLeg(c                          , phase        , near         , bob        )       {
+  const t = phase % 1
+  const rise = lift(t)
+  const ankle = foot(t)
+  const hip = near ? 239 : 250
+  const bottom = 394 - rise
+  const ink = '#242048'
+  c.lineWidth = 3
+  c.strokeStyle = ink
+  c.fillStyle = near ? '#ffe3dd' : '#ddb7bb'
+  c.beginPath()
+  c.moveTo(hip - 16, 293 + bob)
+  c.quadraticCurveTo(hip - 16 + rise, 326, ankle - 13, bottom - 30)
+  c.lineTo(ankle + 13, bottom - 30)
+  c.quadraticCurveTo(hip + 16 + rise, 324, hip + 16, 293 + bob)
+  c.closePath()
+  c.fill()
+  c.stroke()
+  c.save()
+  c.translate(ankle, bottom)
+  c.fillStyle = near ? '#4e63a7' : '#374580'
+  c.beginPath()
+  c.moveTo(-17, -31)
+  c.quadraticCurveTo(0, -21, 13, -30)
+  c.bezierCurveTo(17,-18,39,-28,38,-8)
+  c.quadraticCurveTo(36,0,21,0)
+  c.lineTo(-13,0)
+  c.quadraticCurveTo(-22,-2,-17,-31)
+  c.fill()
+  c.stroke()
+  c.fillStyle = near ? '#fffaff' : '#d4d2ed'
+  c.beginPath()
+  c.moveTo(-16,-44)
+  c.quadraticCurveTo(0,-39,16,-44)
+  c.lineTo(19,-31)
+  c.quadraticCurveTo(11,-24,7,-29)
+  c.quadraticCurveTo(0,-23,-7,-29)
+  c.quadraticCurveTo(-13,-24,-19,-31)
+  c.closePath()
+  c.fill()
+  c.stroke()
+  c.beginPath()
+  c.moveTo(-4,-25)
+  c.quadraticCurveTo(5,-19,13,-25)
+  c.lineTo(19,-18)
+  c.quadraticCurveTo(4,-12,-4,-25)
+  c.fill()
+  c.stroke()
+  c.strokeStyle = '#93b9fa'
+  c.lineWidth = 2
+  c.beginPath()
+  c.moveTo(-15,-7)
+  c.quadraticCurveTo(14,-3,34,-8)
+  c.stroke()
+  c.fillStyle = '#e7f4ff'
+  c.beginPath()
+  c.ellipse(26,-16,5,2,0,0,Math.PI*2)
+  c.fill()
+  c.restore()
+}
+
+function foot(t        )         {
+  // The supporting shoe cancels exactly half a stride of horizontal travel.
+  const span = 418 * 0.4
+  return 244 + span * (t < 0.5 ? 0.25 - t : -0.25 * Math.cos((t - 0.5) * 2 * Math.PI))
+}
+function lift(t        )         {
+  return t < 0.5 ? 0 : 14 * Math.pow(Math.sin(2 * Math.PI * t), 2)
+}
+function bounce(t        )         {
+  return -4 * Math.pow(Math.sin(2 * Math.PI * t), 2)
+}
+
+
 const pet=new Motion(), stage=document.querySelector('section'), sprite=document.querySelector('canvas'), ctx=sprite.getContext('2d')
 const [dragon,whale,walk,sleep]=document.querySelectorAll('button')
-let image=new Image(), sea=false, moving=true, time=0, drag=null
-function choose(w){sea=w;image.src='entry/src/main/resources/base/media/'+(w?'whale':'dragon')+'.png';stage.classList.toggle('sea',w);dragon.ariaPressed=String(!w);whale.ariaPressed=String(w);pet.wave()}
+let image=new Image(), steps=new Image(), altitude=0, sea=false, moving=true, time=0, drag=null
+function choose(w){sea=w;steps.src='entry/src/main/resources/base/media/'+(w?'whale':'dragon')+'_steps.png';image.src='entry/src/main/resources/base/media/'+(w?'whale':'dragon')+'.png';stage.classList.toggle('sea',w);dragon.ariaPressed=String(!w);whale.ariaPressed=String(w);pet.wave()}
 dragon.onclick=()=>choose(false);whale.onclick=()=>choose(true);choose(false)
 walk.onclick=()=>{moving=!moving;walk.textContent=moving?'暂停散步':'继续散步'}
 sleep.onclick=()=>pet.react('rest')
-sprite.onpointerdown=e=>{sprite.setPointerCapture(e.pointerId);drag=e.clientX;pet.wave()}
-sprite.onpointermove=e=>{if(drag===null)return;pet.x=Math.max(0,Math.min(1,pet.x+(e.clientX-drag)/Math.max(1,stage.clientWidth-sprite.clientWidth)));drag=e.clientX}
+sprite.onpointerdown=e=>{sprite.setPointerCapture(e.pointerId);drag={x:e.clientX,y:e.clientY,oldX:pet.x,oldY:altitude,start:performance.now()}}
+sprite.onpointermove=e=>{
+ if(!drag)return
+ const dx=e.clientX-drag.x,dy=e.clientY-drag.y
+ if(performance.now()-drag.start<380&&Math.abs(dx)+Math.abs(dy)>10)drag.canceled=true
+ if(drag.canceled||performance.now()-drag.start<380)return
+ pet.x=Math.max(0,Math.min(1,drag.oldX+dx/Math.max(1,stage.clientWidth-sprite.clientWidth)))
+ altitude=Math.max(0,Math.min(stage.clientHeight-sprite.clientHeight,drag.oldY-dy))
+}
+sprite.onpointerup=()=>{if(drag&&!drag.canceled&&performance.now()-drag.start<380)pet.tap()}
 sprite.onlostpointercapture=()=>drag=null
 function draw(t){
  const side=Math.floor(Math.min(stage.clientHeight*.83,stage.clientWidth*.6)), track=stage.clientWidth-side
  pet.tick(t-time,track,side,moving&&drag===null,false);time=t
  sprite.style.width=side+'px';sprite.style.transform='translateX('+pet.x*track+'px) scaleX('+(pet.mirror?-1:1)+')'
  ctx.clearRect(0,0,418,418);let f=pet.frame
- if(image.naturalWidth)ctx.drawImage(image,f%3*418,Math.floor(f/3)*418-(sea&&f>=6?19:0),418,418,0,0,418,418)
+ sprite.style.bottom=Math.min(altitude,stage.clientHeight-side)+'px'
+ const sheet=f>=3?steps:image
+ if(sheet.naturalWidth){
+  if(sea&&f>=3&&f<=8){
+   const bob=bounce(pet.cycle)
+   ctx.save();ctx.translate(0,23)
+   drawLeg(ctx,pet.cycle+.5,false,bob);drawLeg(ctx,pet.cycle,true,bob)
+   ctx.drawImage(sheet,418,418,418,312,0,bob,418,312)
+   ctx.drawImage(sheet,418,729,206,42,0,bob+311,206,42)
+   ctx.restore()
+  }else{
+   const feet=sea?[405,405,405,392,393,394,396,396,394,402,392,401]:[403,403,403,396,396,395,394,394,393,401,397,401]
+   ctx.drawImage(sheet,f%3*418,Math.floor((f%9)/3)*418,418,418,0,417-feet[f],418,418)
+  }
+ }
  requestAnimationFrame(draw)
 }
 requestAnimationFrame(draw)

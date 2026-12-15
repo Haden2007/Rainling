@@ -16,8 +16,20 @@ export function loadSkin(ctx: common.UIAbilityContext): void {
   directory = ctx.filesDir
   try {
     prefs = preferences.getPreferencesSync(ctx, { name: 'costumes' })
+    AppStorage.setOrCreate('walkGap', prefs.getSync('walkGap', 45) as number)
+    AppStorage.setOrCreate('aiWalk', prefs.getSync('aiWalk', false) as boolean)
     switchPet(prefs.getSync('whaleActive', false) as boolean)
   } catch (_) { switchPet(false) }
+}
+
+export function setPace(gap: number, ai: boolean): void {
+  AppStorage.setOrCreate('walkGap', gap)
+  AppStorage.setOrCreate('aiWalk', ai)
+  try {
+    prefs?.putSync('walkGap', gap)
+    prefs?.putSync('aiWalk', ai)
+    prefs?.flushSync()
+  } catch (_) {}
 }
 
 function display(whale: boolean): void {

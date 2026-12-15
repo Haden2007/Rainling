@@ -32,9 +32,10 @@ interface Body {
   thinking?: Thinking
 }
 
-export function requestBody(provider: string, model: string, history: Message[], prompt: string, whale: boolean): string {
+export function requestBody(provider: string, model: string, history: Message[], prompt: string, whale: boolean, chooseGap: boolean = false): string {
   const persona = whale ? '你是鲸鱼娘蓝汐，爱收集贝壳、做甜点、吐泡泡。' : '你是小龙娘霜星，喜欢飞行、宝石和云海。'
-  const intro = new Message('system', persona + '你是桌宠，聪明、俏皮、体贴，不自称看到了屏幕。用用户的语言回答。默认一两句短话，除非对方需要详细说明。避免 Markdown。按心情选择动作，在回复开头加一个动作标记：[wave] 挥手、[rest] 闭眼休息、[walk] 散步。标记后必须有正文。')
+  const intro = new Message('system', persona + '你是桌宠，聪明、俏皮、体贴，不自称看到了屏幕。用用户的语言回答。默认一两句短话，除非对方需要详细说明。避免 Markdown。按心情选择动作，在回复开头加一个动作标记：[wave] 挥手、[rest] 闭眼休息、[walk] 散步、[heart] 比心、[stretch] 伸懒腰、[cheer] 欢呼、[nap] 打盹。标记后必须有正文。设备操作由本地指令模块处理，禁止假称已执行操作，不要输出设备指令。' +
+    (chooseGap ? '在动作后添加[gap:60]，用15到300之间的整数指定下次散步前的休息秒数。按对话气氛决定，专注时多休息，活泼时多走动。' : ''))
   const body: Body = {
     model: model, stream: false,
     messages: [intro].concat(history.slice(-10)).concat([new Message('user', prompt)])
@@ -44,13 +45,14 @@ export function requestBody(provider: string, model: string, history: Message[],
 }
 
 export function actionOf(text: string): string {
-  if (text.startsWith('[rest]')) return 'rest'
-  if (text.startsWith('[walk]')) return 'walk'
+  for (const pose of ['rest','walk','heart','stretch','cheer','nap']) {
+    if (text.startsWith('[' + pose + ']')) return pose
+  }
   return 'wave'
 }
 
 export function spokenPart(text: string): string {
-  return text.replace(/^\[(walk|rest|wave)\]\s*/, '').trim() || '我在呢。'
+  return text.replace(/^\[(walk|rest|wave|heart|stretch|cheer|nap)\]\s*/, '').replace(/\[gap:\s*\d+\]/gi, '').replace(/^\[device:[^\]]*\]\s*/, '').trim() || '我在呢。'
 }
 
 export function readAnswer(raw: string): string {
@@ -76,4 +78,72 @@ export function localReply(prompt: string, whale: boolean): string {
   if (/你好|早|嗨/.test(prompt)) return '收到你的招呼啦！今天的云特别适合兜风。'
   if (/鼓励|加油/.test(prompt)) return '把事情分小一点，先迈一步。我陪你走！'
   return '现在是离线陪伴。去「聊天设置」连接 AI，就能和我自由聊天啦。'
+}
+
+// Model text is never treated as an HDC command. Render a local description first.
+export function stepTitle(key: string): string {
+  switch (key) {
+    case 'calculator': return '打开计算器'
+    case 'clock': return '打开时钟'
+    case 'calendar': return '打开日历'
+    case 'settings': return '打开设置'
+    case 'filemanager': return '打开文件管理'
+    case 'browser': return '打开浏览器'
+    case 'notepad': return '打开备忘录'
+    case 'home': return '回到桌面'
+    case 'back': return '返回上页'
+    case 'battery': return '读取电量'
+    case 'up': return '向上翻页'
+    case 'down': return '向下翻页'
+  }
+  if (key.length <= 20 && /^calc:[0-9]{1,6}(\.[0-9]{1,3})?[+*\/-][0-9]{1,6}(\.[0-9]{1,3})?$/.test(key)) {
+    return '计算器输入 ' + key.slice(5)
+  }
+  return ''
+}
+
+// Only complete commands typed by the user are actionable. Model replies are never executed.
+function instruction(raw: string): string {
+  const part = raw.replace(/^(请|麻烦|能不能|能否|可以|你|帮我|给我|帮忙|替我|现在|先|再|顺便|把|一下|为我)+/, '')
+    .replace(/(一下|吧|好吗|吗|可以吗|谢谢)+$/, '')
+  if (/^(回到|返回|回)桌面$/.test(part)) return 'home'
+  if (/^(返回|后退|返回上一页|退回上一页|返回上一步)$/.test(part)) return 'back'
+  if (/^(看|查|查看|查询|读取|显示|看看|查查|检查|报告|告诉我|还剩)?(一下)?(当前|现在|我的|这台)?(平板|设备|手机)?(的)?(剩余)?电量(还剩多少|是多少|有多少|多少)?$/.test(part) ||
+    /^(现在)?(还剩|剩余|还有)多少(电|电量)$/.test(part)) return 'battery'
+  if (/^((向|往)?上(滑|翻)(一页|一屏)?|上一页)$/.test(part)) return 'up'
+  if (/^((向|往)?下(滑|翻)(一页|一屏)?|下一页)$/.test(part)) return 'down'
+  const calc = part.replace(/^(打开|用|使用)?计算器(帮我)?(算一下|计算|算算|输入|算)?/, '').replace(/^(计算|算算|算一下)/, '')
+    .replace(/乘以|乘|×/g, '*').replace(/除以|÷/g, '/').replace(/加/g, '+').replace(/减/g, '-')
+  if (calc !== part && stepTitle('calc:' + calc)) return 'calc:' + calc
+  const name = part.replace(/^(打开|进入|调出|启动|切换到|去)(一下)?(系统|平板上|手机上|自带的|华为)?/, '')
+  if (name === part && !part.endsWith('打开')) return ''
+  switch (name.replace(/打开$/, '')) {
+    case '计算器': return 'calculator'
+    case '时钟': case '闹钟': return 'clock'
+    case '日历': return 'calendar'
+    case '设置': return 'settings'
+    case '文件管理': case '文件管理器': return 'filemanager'
+    case '浏览器': return 'browser'
+    case '备忘录': return 'notepad'
+  }
+  return ''
+}
+
+export function directPlan(text: string): string[] {
+  if (text.length > 128) return []
+  const parts = text.replace(/\s/g, '').replace(/[。！!？?]+$/, '')
+    .split(/[，,、。；;]*(?:然后再?|并且|接着|并|再)[，,、。；;]*|[，,、。；;]+/)
+  if (parts.length > 3) return []
+  const steps: string[] = []
+  for (const part of parts) {
+    const step = instruction(part)
+    if (!step) return []
+    steps.push(step)
+  }
+  return steps
+}
+
+export function aiInterval(answer: string): number {
+  const found = answer.match(/\[gap:\s*(\d{1,3})\]/i)
+  return found ? Math.max(15, Math.min(300, Number(found[1]))) : 0
 }

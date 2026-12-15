@@ -1,20 +1,23 @@
 # 云海桌宠
 
-为 HarmonyOS 7 / API 26 编写的 ArkTS 调试应用，包名 `com.rainling.skypet`。本机用 DevEco Studio 的 Mate 90 Pro 模拟器验证，应用可切换龙娘「霜星」和鲸鱼娘「蓝汐」。当前是调试版本。
+为 HarmonyOS 7 / API 26 编写的 ArkTS 调试应用，包名 `com.rainling.skypet`。已在 HarmonyOS 7 平板及 Mate 90 Pro 模拟器调试，应用可切换龙娘「霜星」和鲸鱼娘「蓝汐」。当前是调试版本。
 
 ## 在这台电脑上使用
 
-1. 双击 [Start-Demo.cmd](Start-Demo.cmd) 启动模拟器和 Luna 连接。模拟器冷启动可能需要几分钟。若模拟器已经在运行，脚本复用现有实例。脚本使用本机已安装的 DevEco CLI、SDK 和 Codex。
-2. 在「云海桌宠」里点「放到桌面散步」，回到桌面。拖动角色调整位置，轻触角色可聊天、暂停、换角色、收起或退出。点「收起」后可以继续散步。等待回答时收起面板，回复会显示为短气泡。
-3. 在主界面点「聊天设置」选择 Luna、DeepSeek、OpenAI 或离线。切换角色和应用新设置时会重置对话。前台自动散步包含眨眼、转身、挥手、变速和小憩，离线也能运行。
-4. 主界面的「AI 主动陪伴」默认关闭。启用后，空闲满 2 分钟且主应用或桌宠可见时才会尝试发起请求，两次至少相隔 15 分钟，应用进程内最多 4 次。失败后关闭，手动聊天另计。会计入所选服务额度。未开启此开关也会在用户聊天时根据回复选择动作。
-5. 关闭模拟器后，本地 Luna 连接在连续检测到断开时退出。无需启动模拟器即可在浏览器中打开 [preview.html](preview.html) 查看两只角色的本地动画。预览不联网。
+1. 连接一台已授权 USB 调试的平板。首次更新双击 [Update-Tablet.cmd](Update-Tablet.cmd)，脚本会覆盖安装本机签名的调试包、启动 Luna 和应用。之后重新连接时双击 [Start-Tablet.cmd](Start-Tablet.cmd) 即可。模拟器使用 [Start-Demo.cmd](Start-Demo.cmd)。依赖本机 DevEco Studio、SDK、Codex 和相应系统镜像。
+2. 点「放到桌面散步」。默认沿屏幕底边慢走。长按约 0.38 秒提起角色，两只内置角色都会举手、摇晃和蹬脚。松手后沿新高度走，收回再开启时恢复贴底。单击轮换比心、挥手、伸懒腰、打盹和欢呼。双击打开聊天菜单，输入时无倒计时，点外侧或「收起」关闭，草稿仅在当前会话内保留。点击「贴底」可回到底边。主动陪伴和收起后收到的桌宠消息显示为 12 秒气泡，点气泡可以接着聊。
+3. 在「自动散步」右侧点「间隔 45 秒」或「AI 节奏」进入散步设置。每次走约 5 秒，遇到边缘会提前停下。手动最短休息时间为 5 到 300 秒，默认 45 秒。打开「由 AI 决定」后，模型在下一次聊天或主动回复中选择 15 到 300 秒，不额外请求模型。模型暂未选择时使用上次手动设置。拖动松手会立即开始新一段散步。设置会在本机保存。
+4. 在主界面点「聊天设置」选择 Luna、DeepSeek、OpenAI 或离线。切换角色和应用新设置时会重置对话。前台自动散步包含眨眼、转身、挥手、伸懒腰和小憩，离线也能运行。
+5. 主界面的「AI 主动陪伴」默认关闭。启用后，空闲满 2 分钟且主应用或桌宠可见时才会尝试发起请求，两次至少相隔 15 分钟，应用进程内最多 4 次。失败后关闭，手动聊天另计。会计入所选服务额度。未开启此开关也会在用户聊天时根据回复选择动作。
+6. 关闭模拟器后，本地 Luna 连接在连续检测到断开时退出。无需启动模拟器即可在浏览器中打开 [preview.html](preview.html) 查看两只角色的本地动画。预览不联网。
 
 ## 模型和数据
 
-- Luna 使用电脑上 Codex CLI 的 ChatGPT 登录状态，固定模型 `gpt-6-luna`。登录凭据保留在电脑。仅为此电脑连接的本机调试模拟器提供此模式。通过 hdc 的指定调试包目录交换消息，不在局域网开放端口。进程使用临时工作目录，禁用命令执行工具、外部 MCP 和联网搜索。运行时调试缓存可能含对话，避免在共享设备上输入敏感数据。脚本输出只记录成功与失败。
+- Luna 使用电脑上 Codex CLI 的 ChatGPT 登录状态，固定模型 `gpt-6-luna`。登录凭据保留在电脑。适用于指定的 USB 调试设备或本机调试模拟器。断开连接后本地动画仍可运行，Luna 对话和设备操作需要重新连接。通过 hdc 的指定调试包目录交换消息，不在局域网开放端口。进程使用临时工作目录，禁用命令执行工具、外部 MCP 和联网搜索。运行时调试缓存可能含对话，避免在共享设备上输入敏感数据。脚本输出只记录成功与失败。
 - DeepSeek 和 OpenAI 通过各自的 HTTPS 接口直连。模型名可修改。只有发送时才会带上输入的 API Key 和最多 5 轮对话。密钥只存在进程内，切换到离线可清除。此模式供个人调试，发布给其他人时应使用自有服务端管理密钥。参考 [DeepSeek 接口](https://api-docs.deepseek.com/zh-cn/)、[OpenAI 模型接口](https://developers.openai.com/api/docs/models/gpt-4.1-mini) 和 [API Key 安全建议](https://help.openai.com/en/articles/5112595-best-practices-for-api-key-safety)。
-- 本地动画引擎只识别三种 AI 动作标记，其他文字作为对话显示。应用没有屏幕读取、无障碍、通讯录、摄像头或录音权限。
+- 应用识别 7 种动作标记，未申请屏幕读取、无障碍、通讯录、摄像头或录音权限。未找到这款平板可直接使用的小艺通用对话接口。[小艺开放平台](https://developer.huawei.com/consumer/cn/doc/service/platform-concepts-0000002625401382/)支持智能体与服务分发。[端侧问答模型](https://developer.huawei.com/consumer/cn/doc/harmonyos-guides/dataaugmentation-localchatmodel/)对设备类型及开发者资质有限制。
+- 明确的设备指令直接执行，每条消息最多支持 3 步，按顺序由电脑端通过 HDC 执行。例如「打开计算器并查看电量」「打开设置，然后返回」「用计算器算一下12乘以34」。支持完整的中文指令，不能识别的句子交给聊天模型。助手不会执行模型输出或主动消息中的操作。可打开计算器、时钟、日历、设置、文件管理、浏览器或备忘录，查询电量，返回，回桌面，上下翻页，或在空计算器输入简单算式。前台变化可能导致导航作用于当前应用，发送指令前请留意前台应用。系统应用包名、按钮和调试能力依赖具体系统版本。
+- 计算器输入会读取计算器的控件布局，检查算式栏和前台焦点。不会把控件树或屏幕内容发给模型。操作结果会进入本次对话，后续发送可能携带该结果。请仅在自己的调试设备和可信电脑上使用。
 
 ## 形象与实现参考
 
@@ -32,6 +35,6 @@
 
 用 DevEco Studio 打开 `G:\Apps\HarmonyOS\Rainling`。在工程目录运行 `./build.ps1` 生成 HAP。测试运行 `node tools/check.mjs`，预览更新运行 `node tools/preview.mjs`，需要 Node 24。手工更新已安装版本用 `hdc -t 127.0.0.1:5555 install -r entry/build/default/outputs/default/entry-default-unsigned.hap`。启动脚本只在缺少应用时安装。
 
-当前使用 `TYPE_FLOAT` 和 `SYSTEM_FLOAT_WINDOW`。模拟器可显示透明角色并跨应用移动。桌宠收起时窗口约 108 vp 见方，透明边角可能仍拦截触摸，窗口之外正常操作。未做整屏逐像素穿透。手机、平板上的实际权限及应用市场发布受限，SDK 对此能力有兼容性提示。未签名 HAP 仅供调试，真机需要独立签名、权限和兼容性验证。关闭进程或重启设备后需重新开启。参见[华为受限开放权限](https://developer.huawei.com/consumer/cn/doc/HarmonyOS-Guides/restricted-permissions/)和[窗口常见问题](https://developer.huawei.com/consumer/cn/doc/harmonyos-guides/window-faqs/)。
+当前使用 `TYPE_FLOAT` 和 `SYSTEM_FLOAT_WINDOW`。在本机平板和模拟器调试时均可显示透明角色并跨应用移动。桌宠收起时窗口约 108 vp 见方，透明边角可能仍拦截触摸，窗口之外正常操作。部分系统页面（如模拟器设置）可能隐藏悬浮内容，离开后会重新显示。未做整屏逐像素穿透。手机、平板上的实际权限及应用市场发布受限，SDK 对此能力有兼容性提示。签名调试包仅用于已登记的测试设备。源码包使用空白签名配置，其他设备需用 DevEco Studio 重新签名。关闭进程或重启设备后需重新开启。参见[华为受限开放权限](https://developer.huawei.com/consumer/cn/doc/HarmonyOS-Guides/restricted-permissions/)和[窗口常见问题](https://developer.huawei.com/consumer/cn/doc/harmonyos-guides/window-faqs/)。
 
 已在本机模拟器实测[桌面散步](docs/roam.jpeg)、[跨应用显示](docs/other.jpeg)、[角色切换](docs/blue.jpeg)、[Luna 对话](docs/luna-chat.jpeg)、[回复气泡](docs/bubble.jpeg)、[API Key 输入界面](docs/settings.jpeg)。DeepSeek 与 OpenAI 直连、自动配额控制通过模拟响应测试。未使用真实 API Key。

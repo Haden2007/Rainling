@@ -12,6 +12,9 @@ let length: number = 0
 let panel: boolean = false
 let moving: boolean = false
 let changing: boolean = false
+let pinned: boolean = false
+let targetX: number = 0
+let targetY: number = 0
 let originX: number = 0
 let originY: number = 0
 export const PET_SIZE = 108
@@ -32,48 +35,90 @@ function measure(): void {
 export function track(): number {
   return Math.max(1, (screenW - length) / scale)
 }
-export function progress(): number { return x / (screenW - length) }
-export function startDrag(finger: FingerInfo): void {
-  originX = x - finger.displayX * scale
-  originY = y - finger.displayY * scale
+export function progress(): number { return x / Math.max(1, screenW - length) }
+function ground(): number { return Math.round(screenH - length) }
+
+export function bottom(): void {
+  pinned = false
+  y = ground()
+  expand(false)
 }
-export function drag(finger: FingerInfo): void {
-  move(originX + finger.displayX * scale, originY + finger.displayY * scale)
+
+function rotateScreen(): void {
+  if (!pet || changing) return
+  const fraction = progress()
+  const oldWidth = screenW
+  const oldHeight = screenH
+  try { measure() } catch (_) { return }
+  // Variable refresh rates and input methods can emit display changes without a rotation.
+  if (oldWidth === screenW && oldHeight === screenH) return
+  const next = fraction * (screenW - length)
+  const altitude = pinned ? limit(y, 0, ground()) : ground()
+  if (panel) {
+    x = next
+    y = altitude
+    changing = true
+    layout(true, AppStorage.get<boolean>('bubble') === true).catch(() => {}).finally(() => { changing = false })
+  } else { move(next, altitude) }
+}
+
+export function startDrag(dx: number, dy: number): void {
+  originX = x - dx * scale
+  originY = y - dy * scale
+}
+export function drag(dx: number, dy: number): void {
+  if (panel || changing) return
+  move(originX + dx * scale, originY + dy * scale)
+  pinned = y !== ground()
 }
 export function step(fraction: number): void { move(fraction * (screenW - length), y) }
 
 function move(px: number, py: number): void {
-  if (!pet || moving || changing || panel) return
-  const nx = limit(px, 0, screenW - length)
-  const ny = limit(py, 40 * scale, screenH - length - 32 * scale)
-  if (x === nx && y === ny) return
-  x = nx
-  y = ny
+  if (!pet || changing || panel) return
+  x = limit(px, 0, screenW - length)
+  y = limit(py, 0, ground())
+  flushMove()
+}
+
+// Keep the last touch even if another move is still in flight.
+function flushMove(): void {
+  if (!pet || changing || panel || moving || (x === targetX && y === targetY)) return
+  targetX = x
+  targetY = y
   moving = true
-  pet.moveWindowTo(x, y).catch(() => {}).finally(() => { moving = false })
+  pet.moveWindowTo(x, y).catch(() => {}).finally(() => {
+    moving = false
+    flushMove()
+  })
 }
 
 async function layout(open: boolean, bubble: boolean = false): Promise<void> {
   if (!pet) return
   measure()
   const width = open ? Math.min(screenW, Math.round(268 * scale)) : length
-  const height = open ? Math.round((bubble ? 174 : 242) * scale) : length
+  const height = open ? Math.min(screenH, Math.round((bubble ? 198 : 242) * scale)) : length
   x = limit(x, 0, screenW - length)
-  y = limit(y, 40 * scale, screenH - length - 32 * scale)
+  y = limit(y, 0, ground())
   const left = limit(x - (width - length) / 2, 0, screenW - width)
-  const top = limit(y - (height - length), 40 * scale, screenH - height - 32 * scale)
+  const minimum = open ? Math.min(36 * scale, screenH - height) : 0
+  const top = limit(y - (height - length), minimum, screenH - height)
   try {
+    if (open) await pet.moveWindowTo(left, limit(top, 0, screenH - length))
     await pet.resize(width, height)
     await pet.moveWindowTo(left, top)
     await pet.setWindowFocusable(open && !bubble)
   } catch (e) { throw new Error(String((e as BusinessError).code)) }
+  targetX = x
+  targetY = y
+  AppStorage.setOrCreate('tailX', limit((x - left + length / 2) / scale - 6, 16, width / scale - 28))
+  AppStorage.setOrCreate('petShift', open ? (x - left - (width - length) / 2) / scale : 0)
   AppStorage.setOrCreate('bubble', bubble)
   panel = open
   AppStorage.setOrCreate('expanded', open)
 }
 
 export async function expand(open: boolean, bubble: boolean = false): Promise<void> {
-  if (changing || !pet || open === panel) return
+  if (changing || !pet || (open === panel && (!open || AppStorage.get<boolean>('bubble') === bubble))) return
   changing = true
   try { await layout(open, bubble) } catch (_) {
     AppStorage.setOrCreate('floatHint', '系统未允许改变桌宠大小。')
@@ -81,6 +126,7 @@ export async function expand(open: boolean, bubble: boolean = false): Promise<vo
 }
 
 export async function dismiss(): Promise<void> {
+  try { display.off('change', rotateScreen) } catch (_) {}
   const old = pet
   pet = undefined
   if (old) {
@@ -100,16 +146,21 @@ export async function roam(ctx: common.UIAbilityContext, density: number): Promi
   AppStorage.setOrCreate('floatHint', '')
   AppStorage.setOrCreate('floating', 'starting')
   try {
+    pinned = false
     scale = density
     measure()
     x = Math.round((screenW - length) * 0.72)
-    y = Math.round(screenH - length - 125 * scale)
+    y = ground()
     const w = await window.createWindow({ name: 'RainlingPet', windowType: window.WindowType.TYPE_FLOAT, ctx: ctx })
     pet = w
     await layout(false)
     await w.setUIContent('pages/Roaming')
     w.setWindowBackgroundColor('#00000000')
+    try { w.setWindowShadowRadius(0) } catch (_) {}
+    w.on('touchOutside', () => { if (panel) expand(false) })
     await w.showWindow()
+    await w.moveWindowTo(x,ground())
+    try { display.on('change', rotateScreen) } catch (_) {}
     AppStorage.setOrCreate('floating', 'on')
   } catch (error) {
     await dismiss()

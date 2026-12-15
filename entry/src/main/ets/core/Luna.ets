@@ -3,7 +3,7 @@ import { Message } from './Protocol'
 
 interface Reply { id: string; reply: string }
 interface Heartbeat { time: number }
-interface Question { id: string; messages: Message[] }
+interface Question { id: string; kind: string; steps: string[]; messages: Message[] }
 interface Payload { messages: Message[] }
 let dir: string = ''
 
@@ -23,10 +23,13 @@ function remove(path: string): void {
   try { if (fs.accessSync(path)) fs.unlinkSync(path) } catch (_) {}
 }
 
-export async function askLuna(body: string, valid: () => boolean): Promise<string> {
+export async function askLuna(body: string, valid: () => boolean, steps: string[] = []): Promise<string> {
   if (!online()) return ''
   const id = Date.now().toString()
-  const payload: Question = { id: id, messages: (JSON.parse(body) as Payload).messages }
+  const payload: Question = {
+    id: id, kind: steps.length ? 'device' : 'chat', steps: steps,
+    messages: steps.length ? [] : (JSON.parse(body) as Payload).messages
+  }
   try {
     const file = fs.openSync(dir + 'request', fs.OpenMode.CREATE | fs.OpenMode.WRITE_ONLY | fs.OpenMode.TRUNC)
     try { fs.writeSync(file.fd, JSON.stringify(payload)) } finally { fs.closeSync(file) }

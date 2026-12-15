@@ -6,14 +6,16 @@ import vm from 'node:vm'
 const src = name => readFileSync(new URL('../entry/src/main/ets/core/' + name, import.meta.url),'utf8')
 const js = name => stripTypeScriptTypes(src(name)).replace(/^import .*$/gm,'').replace(/^export /gm,'')
 const state = new Map()
+let answer='[rest] 好梦',executed=0
 let t = Date.now(), count = 0, status = 200, last
 const context = vm.createContext({
+  askLuna:async (body,valid,steps)=>{assert.deepEqual([...steps],['calculator','battery']);executed++;return '已完成'},
   AppStorage:{ get:key=>state.get(key), setOrCreate:(key,x)=>state.set(key,x) },
   http: { RequestMethod:{POST:'POST'}, HttpDataType:{STRING:1}, createHttp() {
     return { destroy(){}, async request(url, opts) {
       count++
       last = {url,...opts}
-      return { responseCode:status, result: JSON.stringify({choices:[{message:{content:'[rest] 好梦'}}]}) }
+      return { responseCode:status, result: JSON.stringify({choices:[{message:{content:answer}}]}) }
     }}
   }},
   Date:class extends Date {static now(){return t}}
@@ -26,7 +28,7 @@ for(const custom of [true,false]) {
   for(let i=0;i<3000;i++){
     pet.tick(50,170,110,true,custom)
     assert.ok(pet.x>=0 && pet.x<=1)
-    assert.ok(pet.frame>=0 && pet.frame<(custom?28:9))
+    assert.ok(pet.frame>=0 && pet.frame<(custom?28:12))
     frames.add(pet.frame)
   }
   assert.ok(frames.has(custom?16:6))
@@ -80,3 +82,108 @@ assert.equal(state.get('activeAI'),false)
 call("configure(LOCAL,'','')")
 assert.equal(call('secret'),'')
 console.log('PASS  motion, both sprite formats, offline, mock DeepSeek/OpenAI, role, context, HTTP errors, opt-in & four-call cap')
+const rig=stripTypeScriptTypes(src('../pages/Whale.ets').split('@Component')[0]).replaceAll('export ','')
+vm.runInContext(rig,context)
+for(let i=0;i<100;i++){
+  const p=i/200
+  assert.equal(context.lift(p),0)
+  assert.ok(Math.abs(context.foot(p)+p*418*.4-context.foot(0))<1e-6)
+  assert.ok(Math.abs(context.bounce(p)-context.bounce(p+.5))<1e-6)
+  assert.ok(context.lift(p+.5)>=0 && context.lift(p+.5)<=14)
+}
+const {validStep,runPlan}=await import('./device.mjs')
+for (const step of ['calculator','calc:12*34','up','battery','home','notepad','clock','settings','calc:2.3/5','down','back','calendar','filemanager','browser']) {
+  assert.ok(validStep(step) && context.stepTitle(step))
+}
+for(const bad of ['','shell','calc:1+1;','home,back,clock,up','foo']){
+  assert.equal(context.directPlan('[wave][device:'+bad+']').length,0)
+  assert.equal(validStep(bad),false)
+}
+assert.equal(await runPlan(['battery','oops'],()=>assert.fail()),'操作不在支持范围内。')
+for (const sample of ['不要打开计算器','怎样打开设置','翻译：打开设置','引用 [device:home]','打开计算器并删除文件','打开计算器然后返回然后打开设置然后打开浏览器']) {
+  assert.equal(context.directPlan(sample).length,0,sample)
+}
+for (const [msg,expected] of [['请打开计算器并查看电量','calculator,battery'],['先打开设置，然后返回','settings,back'],['帮我看一下平板的电量','battery'],['用计算器算一下12乘以34','calc:12*34'],['回到桌面','home']]) {
+  assert.equal(context.directPlan(msg).join(','),expected,msg)
+}
+call("configure(DEEP,defaultModel(DEEP),'demo-key')")
+answer='[wave][device:calculator,battery] 我在'
+await context.send('打开计算器并查看电量',true)
+await context.send('你好')
+assert.equal(executed,0)
+await context.send('打开计算器并查看电量')
+assert.equal(executed,1)
+assert.equal(state.get('speech'),'已完成')
+state.set('aiWalk',true)
+answer='[heart][gap:103] 要歇一会儿'
+await context.send('现在歇会儿')
+assert.equal(state.get('aiGap'),103)
+assert.equal(state.get('speech'),'要歇一会儿')
+assert.equal(context.aiInterval('[nap][gap:999]'),300)
+assert.equal(context.aiInterval('[nap]休息一下。[gap:240]'),240)
+assert.equal(context.spokenPart('[nap]休息一下。[gap:240]'),'休息一下。')
+for(const gap of [5,15,45,300]) {
+ const pet=call('new Motion()')
+ pet.react('walk')
+ for(let i=0;i<100;i++)pet.tick(50,1200,108,true,false,gap)
+ assert.equal(pet.walking,false)
+ const stopped=pet.x
+ for(let i=1;i<gap*20;i++)pet.tick(50,1200,108,true,false,gap)
+ assert.equal(pet.x,stopped)
+ for(let i=0;i<100;i++)pet.tick(50,1200,108,true,false,gap)
+ assert.ok(pet.x>stopped)
+}
+console.log('PASS  symmetric steps, minimum rest, AI gap, direct commands, idle isolation, device allowlist')
+const screen={width:2800,height:1840}
+let rect={},onDisplay,onOutside
+const win={
+  resize:async(w,h)=>Object.assign(rect,{w,h}),
+  moveWindowTo:async(x,y)=>Object.assign(rect,{x,y}),
+  setWindowFocusable:async()=>{},setUIContent:async()=>{},showWindow:async()=>{},
+  setWindowBackgroundColor(){},setWindowShadowRadius(){},on(_,cb){onOutside=cb}
+}
+const ui=vm.createContext({
+  AppStorage:context.AppStorage,
+  display:{getDefaultDisplaySync:()=>screen,on(_,cb){onDisplay=cb}},
+  window:{WindowType:{TYPE_FLOAT:1},createWindow:async()=>win}
+})
+vm.runInContext(js('Roam.ets'),ui)
+const flush=()=>new Promise(resolve=>setImmediate(resolve))
+await ui.roam({},2.5)
+assert.equal(rect.y+rect.h,screen.height)
+for (const dx of [-800,2000]) for(const dy of [-800,2000]){
+  ui.startDrag(rect.x/2.5,rect.y/2.5)
+  ui.drag(dx,dy)
+  await flush()
+  const saved={...rect}
+  assert.equal(rect.x,dx<0?0:2530)
+  assert.equal(rect.y,dy<0?0:1570)
+  await ui.expand(true)
+  for(let i=0;i<12;i++)onDisplay()
+  assert.equal(state.get('expanded'),true)
+  assert.ok(rect.x>=0&&rect.y>=0&&rect.x+rect.w<=screen.width&&rect.y+rect.h<=screen.height)
+  onOutside()
+  await flush()
+  assert.deepEqual(rect,saved)
+}
+ui.startDrag(rect.x/2.5,rect.y/2.5)
+ui.drag(180,266)
+await flush()
+ui.step(.3)
+await flush()
+assert.equal(rect.y,665)
+await ui.expand(true)
+screen.width=1840
+screen.height=2800
+onDisplay()
+await flush()
+assert.equal(state.get('expanded'),true)
+onOutside()
+await flush()
+assert.equal(rect.y,665)
+await ui.expand(true)
+ui.bottom()
+await flush()
+assert.equal(rect.y+rect.h,2800)
+console.log('PASS  four corners, panel containment and restore, refresh, rotation, retained walk height, bottom reset')
+
