@@ -29,7 +29,7 @@ import { Stage, Composer } from './Stage'
 import { routes } from '../core/Chat'
 import { applyService, forgetService, selectedModel, switchRouting } from '../core/Vault'
 import { WATER, WATER_MODEL } from '../core/Water'
-import { roam, sizeFor, resizePet } from '../core/Roam'
+import { dismiss, roam, sizeFor, resizePet } from '../core/Roam'
 import { wearUniform, saveSize, setPace, importSkin, wearDefault, switchPet } from '../core/Skin'
 import { clearChat, GREETING, send, transcript } from '../core/Chat'
 import { defaultModel, DEEP, GPT, LOCAL, LUNA, Message } from '../core/Protocol'
@@ -58,12 +58,13 @@ struct Index {
   @State deskListed:boolean=false
   private deskTimer:number=-1
   @StorageLink('chatRounds') chatRounds:number=30
+  @StorageLink('emptyTeam') emptyTeam:boolean=false
   @StorageLink('showOnOpen') showOnOpen:boolean=true
   private launchTimer:number=-1
   private openPets():void {
     clearTimeout(this.launchTimer)
     this.launchTimer=setTimeout(()=>{
-      if(this.front&&this.showOnOpen&&this.floating==='off'&&!this.authorizing&&!this.waitingForDesk){
+      if(this.front&&this.showOnOpen&&!this.emptyTeam&&this.floating==='off'&&!this.authorizing&&!this.waitingForDesk){
         roam(this.contextOfPage(),this.getUIContext().vp2px(100)/100)
       }
     },180)
@@ -329,21 +330,49 @@ struct Index {
   @StorageLink('meetFailed') meetFailed:boolean=false
   @State styleText:string=''
   private selectedActor():number{return this.reader>=0?this.reader+2:(this.whale?1:0)}
-  private choose(id:number):void{
+  private setTeam(mask:number):void{
+    saveChoice('mask',mask&mobileMask&~(1<<this.selectedActor()))
+    if(this.emptyTeam)saveChoice('emptyTeam',false)
+  }
+  private toggleMember(id:number):void{
+    if(this.emptyTeam){
+      this.selectMember(id)
+      return
+    }
+    if(id!==this.selectedActor()){
+      this.setTeam(this.friendMask^(1<<id))
+      return
+    }
+    const next=mobileRoles.find((other:number):boolean=>(this.friendMask&(1<<other))!==0)
+    if(next!==undefined){
+      // Remove the successor from the companion list first to avoid swapping the old leader back in.
+      this.setTeam(this.friendMask&~(1<<next))
+      this.selectMember(next)
+    }else{
+      saveChoice('emptyTeam',true)
+      if(this.floating==='on')dismiss()
+    }
+  }
+  private selectMember(id:number):void{
+    if(this.emptyTeam)saveChoice('emptyTeam',false)
     if(id!==this.selectedActor()){
       if(id>=2)switchReader(id-2)
       else switchPet(id===1)
     }
+    this.styleText=tasteOf(id)
+  }
+  private choose(id:number):void{
+    this.selectMember(id)
     this.close()
   }
   @Builder
   characters(){
     Column({space:12}){
-      Text(tr('点名字切换，点 ＋ 一起散步。双击桌宠聊天，长按拖近让两位相遇。',this.english)).fontColor(MUTED).fontSize(14).lineHeight(21)
+      Text(tr('点名字切换角色，点 ＋ 加入，点 ✓ 或「收回」退出散步。',this.english)).fontColor(MUTED).fontSize(14).lineHeight(21)
       Row({space:8}){
-        this.pill('全部加入',()=>saveChoice('mask',mobileMask&~(1<<this.selectedActor())))
-        this.pill('只留当前',()=>saveChoice('mask',0))
-        Text('共 '+(1+names.filter((_:string,i:number)=>(this.friendMask&(1<<i))!==0).length)+' 位').fontSize(13).fontColor(MUTED)
+        this.pill('全部加入',()=>this.setTeam(mobileMask))
+        this.pill('只留当前',()=>this.setTeam(0))
+        Text('共 '+(this.emptyTeam?0:1+names.filter((_:string,i:number)=>(this.friendMask&(1<<i))!==0).length)+' 位').fontSize(13).fontColor(MUTED)
       }
       ForEach(mobileRoles,(id:number)=>{
         this.characterItem(id)
@@ -380,13 +409,14 @@ struct Index {
   characterItem(id:number){
     Row(){
       Portrait({ index: id, side: 38 }).onClick(() => this.choose(id))
-      Text(tr(names[id],this.english)).layoutWeight(1).maxLines(1).minFontSize(11).maxFontSize(16).fontWeight(FontWeight.Medium).fontColor(id===this.selectedActor()?'#FFFFFF':INK)
+      Text(tr(names[id],this.english)).layoutWeight(1).maxLines(1).minFontSize(11).maxFontSize(16).fontWeight(FontWeight.Medium).fontColor(!this.emptyTeam&&id===this.selectedActor()?'#FFFFFF':INK)
         .height(46).onClick(()=>this.choose(id))
-      Button(tr(id===this.selectedActor()?'当前':(this.friendMask&(1<<id))!==0?'✓':'＋',this.english)).fontSize(this.english?11:13).height(32).width(this.english?46:42).padding(0)
-        .enabled(id!==this.selectedActor()).backgroundColor((this.friendMask&(1<<id))!==0?PURPLE:'#F3F0FA')
+      Button(tr(this.emptyTeam?'＋':id===this.selectedActor()?'收回':(this.friendMask&(1<<id))!==0?'✓':'＋',this.english)).fontSize(this.english?11:13).height(32).width(this.english?60:46).padding(0)
+        .enabled(this.floating!=='starting').backgroundColor((this.friendMask&(1<<id))!==0?PURPLE:'#F3F0FA')
         .fontColor((this.friendMask&(1<<id))!==0?'#FFFFFF':PURPLE)
-        .onClick(()=>saveChoice('mask',this.friendMask^(1<<id)))
-    }.width('100%').padding({left:4,right:6}).borderRadius(15).backgroundColor(id===this.selectedActor()?PURPLE:'#FFFFFF')
+        .accessibilityText(tr(!this.emptyTeam&&(id===this.selectedActor()||(this.friendMask&(1<<id))!==0)?'收回':'加入',this.english)+' '+tr(names[id],this.english))
+        .onClick(()=>this.toggleMember(id))
+    }.width('100%').padding({left:4,right:6}).borderRadius(15).backgroundColor(!this.emptyTeam&&id===this.selectedActor()?PURPLE:'#FFFFFF')
   }
 
   private changeSize(value: number, commit: boolean): void {

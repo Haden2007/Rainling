@@ -24,7 +24,9 @@ export function loadChoices(store:preferences.Preferences):void{
   AppStorage.setOrCreate('chatWidth',store.getSync('chatWidth',344) as number)
   AppStorage.setOrCreate('chatHeight',store.getSync('chatHeight',274) as number)
   const saved=store.getSync('mask',0) as number
-  const available=saved&mobileMask&~(1<<actorId())
+  const empty=store.getSync('emptyTeam',false) as boolean
+  AppStorage.setOrCreate('emptyTeam',empty)
+  const available=empty?0:saved&mobileMask&~(1<<actorId())
   saveChoice('mask',available)
   AppStorage.setOrCreate('activeAI',store.getSync('activeAI',true) as boolean)
   AppStorage.setOrCreate('continuous',store.getSync('continuous',true) as boolean)

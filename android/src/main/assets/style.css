@@ -74,7 +74,7 @@ small{font-size:12px;color:var(--faint);line-height:1.65}
 .actor button:first-child{display:flex;flex:1;align-items:center;flex-direction:row-reverse;justify-content:flex-end;gap:3px;padding:0;background:transparent;color:inherit;font-size:14px;font-weight:600}
 .actor i{width:clamp(32px,11vw,40px);height:clamp(32px,11vw,40px);flex-shrink:0}
 .actor button+button{font-size:14px;width:30px;height:30px;padding:0}
-.actor button:disabled{opacity:1;font-size:12px;color:var(--brand)}
+.actor.selected button+button{min-width:40px;width:auto;padding:0 5px;font-size:12px;background:white;color:var(--brand)}
 #body>label{display:flex;align-items:center;justify-content:space-between;padding:5px 0}
 #body>label input{margin:0}
 .apiBill{padding:16px;border-radius:20px;background:#fff;margin:0 0 16px;overflow-wrap:anywhere}

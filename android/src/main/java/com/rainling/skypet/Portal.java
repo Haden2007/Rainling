@@ -41,7 +41,7 @@ final class Portal {
         context=c;activity=a;pet=p;
         prefs=c.getSharedPreferences("pet",0);
         int previous=prefs.getInt("role",BuildConfig.PIXEL?2:0),role=available(previous)?previous:0;
-        int mask=prefs.getInt("mask",0),kept=mask&MOBILE_MASK&~(1<<role);
+        int mask=prefs.getInt("mask",0),kept=prefs.getBoolean("emptyTeam",false)?0:mask&MOBILE_MASK&~(1<<role);
         if(!prefs.contains("role")||previous!=role||mask!=kept)prefs.edit().putInt("role",role).putInt("mask",kept).apply();
         web=new WebView(c);
         web.setBackgroundColor(p==null?Color.rgb(247,246,252):Color.TRANSPARENT);
@@ -174,7 +174,7 @@ final class Portal {
             o.put("play",prefs.getBoolean("play",false)).put("deskReady",Desktop.connected!=null).put("density",context.getResources().getDisplayMetrics().density);
             o.put("selecting",choosing).put("continuous",prefs.getBoolean("continuous",true)).put("idle",prefs.getBoolean("idle",true));
             o.put("tastes",tastes).put("social",prefs.getBoolean("social",true))
-             .put("share",prefs.getBoolean("share",true)).put("mask",prefs.getInt("mask",0));
+             .put("share",prefs.getBoolean("share",true)).put("mask",prefs.getInt("mask",0)).put("emptyTeam",prefs.getBoolean("emptyTeam",false));
             o.put("uniform",prefs.getInt("uniform",0)).put("role",prefs.getInt("role",0)).put("size",prefs.getInt("size",100)).put("gap",prefs.getString("stillSeconds",String.valueOf(prefs.getInt("gap",60))))
              .put("walk",prefs.getBoolean("walk",true)).put("auto",prefs.getBoolean("auto",false))
              .put("provider",serviceFor(actor)).put("model",modelFor(actor))
@@ -240,12 +240,27 @@ final class Portal {
             case "quietUntil":if(value!=0&&value!=25&&value!=50)return;edit.putLong(key,value==0?0:System.currentTimeMillis()+60000L*value);break;
             case "callLimit":if(value!=0&&value!=10&&value!=30&&value!=100)return;edit.putInt(key,value);break;
             case "hideSkin":edit.putBoolean("hiddenSkin"+prefs.getInt("role",0),value!=0);break;
-            case "mask": edit.putInt(key,value&MOBILE_MASK&~(1<<prefs.getInt("role",0)));break;
+            case "removeLeader": {
+                if(activity==null||prefs.getBoolean("emptyTeam",false))return;
+                int current=prefs.getInt("role",0);
+                int companions=prefs.getInt("mask",0)&MOBILE_MASK&~(1<<current);
+                if(companions==0){
+                    if(value!=-1)return;
+                    edit.putBoolean("emptyTeam",true).putInt("mask",0);
+                    command("stop");
+                }else{
+                    if(!available(value)||(companions&(1<<value))==0)return;
+                    edit.putInt("role",value).putInt("mask",companions&~(1<<value));
+                    generation++;busy=false;
+                }
+                break;
+            }
+            case "mask": edit.putBoolean("emptyTeam",false).putInt(key,value&MOBILE_MASK&~(1<<prefs.getInt("role",0)));break;
             case "idle": case "showOnOpen": case "bones": case "english": case "continuous": case "social": case "share":edit.putBoolean(key,value!=0);break;
             case "role": if(!available(value))return;
                 int mask=prefs.getInt("mask",0);
                 if((mask&(1<<value))!=0)edit.putInt("mask",(mask&~(1<<value))|(1<<prefs.getInt("role",0)));
-                edit.putInt(key,value);generation++;busy=false;break;
+                edit.putBoolean("emptyTeam",false).putInt(key,value);generation++;busy=false;break;
             case "uniform": if(value<0||value>2)return;edit.putInt(key,value);break;
             case "size":edit.putInt(key,Math.max(60,Math.min(200,value)));break;
             case "play":

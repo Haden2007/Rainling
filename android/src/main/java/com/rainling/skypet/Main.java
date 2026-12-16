@@ -128,7 +128,7 @@ public class Main extends Activity {
     private void showOnOpen(){
         if(!opening||askingNotifications||isFinishing()||isDestroyed())return;
         opening=false;
-        if(pending||Companion.live!=null||!ui.prefs.getBoolean("showOnOpen",true))return;
+        if(pending||Companion.live!=null||ui.prefs.getBoolean("emptyTeam",false)||!ui.prefs.getBoolean("showOnOpen",true))return;
         if(Settings.canDrawOverlays(this)){startPet();return;}
         if(ui.prefs.getBoolean("overlayExplained",false))return;
         boolean english=ui.prefs.getBoolean("english",false);
@@ -150,6 +150,7 @@ public class Main extends Activity {
         }
     }
     private void startPet(){
+        if(ui.prefs.getBoolean("emptyTeam",false))ui.prefs.edit().putBoolean("emptyTeam",false).apply();
         if(Companion.live==null)startForegroundService(new Intent(this,Companion.class));
     }
     void toggle(){

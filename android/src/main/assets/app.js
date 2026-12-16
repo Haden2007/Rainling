@@ -623,7 +623,7 @@ function btn(label,fn,parent=$('body'),cls=''){
   const b=elem('button',label,parent,cls);b.onclick=fn;return b
 }
 function selectRole(id){
-  if(id!==role)Phone.change('role',id)
+  if(id!==role||state.emptyTeam)Phone.change('role',id)
   if(!floating)closePanel()
 }
 function slider(label,key,min,max,step){
@@ -817,22 +817,28 @@ function panel(which,editId){
   $('sheet').scrollTop=0
   if(which==='journal')return journalPage()
   if(which==='friends'){
-    elem('h3','一起散步 · '+(1+names.filter((_,id)=>state.mask&(1<<id)).length)+' / '+mobileRoles.length)
+    elem('h3','一起散步 · '+(state.emptyTeam?0:1+names.filter((_,id)=>state.mask&(1<<id)).length)+' / '+mobileRoles.length)
     btn('全部加入',()=>Phone.change('mask',mobileMask))
     btn('只留当前',()=>Phone.change('mask',0))
     const row=elem('div','',$('body'),'actors')
     for(const id of mobileRoles){
-      const on=!!(state.mask&(1<<id))
-      const line=elem('div','',row,'actor'+(id===role?' selected':''))
+      const current=!state.emptyTeam&&id===role, on=!!(state.mask&(1<<id))
+      const line=elem('div','',row,'actor'+(current?' selected':''))
       const select=btn(names[id],()=>selectRole(id),line)
       const pic=elem('i','',select)
       const slot=costume(id,state.uniform)
       pic.style.background='url(faces21.png) no-repeat '+(slot%4)*100/3+'% '+Math.floor(slot/4)*50+'% / 400% 300%'
-      const toggle=btn(id===role?(state.english?'●':'当前'):on?'✓':'＋',()=>Phone.change('mask',state.mask^(1<<id)),line,on?'joined':'')
-      toggle.disabled=id===role
-      toggle.setAttribute('aria-label',t(id===role?'当前':on?'收回':'加入')+' '+nameOf(id))
+      const toggle=btn(current?'收回':on?'✓':'＋',()=>{
+        if(state.emptyTeam)return Phone.change('role',id)
+        if(current){
+          const next=mobileRoles.find(other=>state.mask&(1<<other))
+          return Phone.change('removeLeader',next??-1)
+        }
+        Phone.change('mask',state.mask^(1<<id))
+      },line,on?'joined':'')
+      toggle.setAttribute('aria-label',t(current||on?'收回':'加入')+' '+nameOf(id))
     }
-    elem('p','点名字切换，点 ＋ 一起散步。双击桌宠聊天，长按拖近让两位相遇。')
+    elem('p','点名字切换角色，点 ＋ 加入，点 ✓ 或「收回」退出散步。')
     for(const [k,t] of [['social','相遇时 AI 对话'],['continuous','持续自动交流'],['share','角色共享最近 10 条聊天']]){
       if(k==='continuous'&&!state.social)continue
       const line=elem('label',t),box=elem('input','',line)

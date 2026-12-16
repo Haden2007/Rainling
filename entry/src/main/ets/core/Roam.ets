@@ -407,6 +407,7 @@ export async function roam(ctx: common.UIAbilityContext, density: number): Promi
     })
     await w.moveWindowTo(x,ground())
     try { display.on('change', rotateScreen) } catch (_) {}
+    if(AppStorage.get<boolean>('emptyTeam'))saveChoice('emptyTeam',false)
     AppStorage.setOrCreate('floating', 'on')
   } catch (error) {
     await dismiss()

@@ -61,7 +61,7 @@ const labels: Record<string,string> = {
   "当前": "Active",
   "加入": "Add",
   "收回": "Remove",
-  "点名字切换，点 ＋ 一起散步。双击桌宠聊天，长按拖近让两位相遇。": "Tap a name to switch or + to add a companion. Double-tap to chat. Hold and drag pets together to meet.",
+  "点名字切换角色，点 ＋ 加入，点 ✓ 或「收回」退出散步。": "Tap a name to switch, + to join, or ✓ or Remove to leave the walk.",
   "相遇时 AI 对话": "AI conversations on contact",
   "持续自动交流": "Keep conversations going",
   "角色共享最近 10 条聊天": "Share the last 10 messages",

@@ -72,7 +72,7 @@ assert.doesNotMatch(read(pages+'RigCanvas.ets'),/(bones|guest)_(0|1|9)/)
 assert.doesNotMatch(read(pages+'Index.ets')+read(core+'Readers.ts'),/舞麟|古月|StarGame/)
 if(pixel){
   copyFileSync('tools/check-arkts.mjs',root+'/tools/check-arkts.mjs')
-  patch('AppScope/app.json5',s=>s.replace('com.rainling.skypet.duo','com.rainling.skypet.pixel').replace('20908','21100').replace('2.9.8','2.11.0'))
+  patch('AppScope/app.json5',s=>s.replace('com.rainling.skypet.duo','com.rainling.skypet.pixel').replace('20908','21103').replace('2.9.8','2.11.3'))
   patch('AppScope/resources/base/element/string.json',s=>s.replaceAll('Rainling Duo','Rainling Pixel'))
   if(!process.argv.includes('--config'))(await import('../characters/asuka/pixel/edition.mjs')).harmony(root)
 }
