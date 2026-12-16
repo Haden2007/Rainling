@@ -5,7 +5,8 @@ import {fileURLToPath} from 'node:url'
 import assert from 'node:assert/strict'
 process.chdir(fileURLToPath(new URL('..',import.meta.url)))
 const pixel=process.argv.includes('--pixel')
-const root=resolve(pixel?'build/RainlingPixel':'build/RainlingDuo')
+const phone=pixel&&process.argv.includes('--phone')
+const root=resolve(phone?'build/RainlingPhone':pixel?'build/RainlingPixel':'build/RainlingDuo')
 const src='entry/src/main/ets/', core=src+'core/', pages=src+'pages/'
 const read=f=>readFileSync(root+'/'+f,'utf8').replaceAll('\r\n','\n')
 const save=(f,s)=>writeFileSync(root+'/'+f,s)
@@ -66,14 +67,42 @@ patch(core+'Language.ts',s=>s.replace(/  "唐舞麟":.*?\n}/s,'}')
 patch(core+'Protocol.ts',s=>s.replace('唐舞麟|古月娜|克莱恩|奥黛丽|伦纳德|梅迪奇|',''))
 assert.equal(JSON.parse(read('AppScope/app.json5')).app.bundleName,'com.rainling.skypet.duo')
 for(const f of ['Readers.ts','Friends.ts'])patch(core+f,s=>s.replaceAll('紫晶龙角和小翅膀','珍珠白龙角、六瓣结发饰和小翅膀'))
-for(const f of ['guest_7.webp','bones_7.png','bones_8.png'])
+for(const f of ['guest_7.webp','guest_8.webp','bones_7.png','bones_8.png'])
   copyFileSync('tools/animation/duo/'+f,root+'/entry/src/main/resources/base/media/'+f)
 assert.doesNotMatch(read(pages+'RigCanvas.ets'),/(bones|guest)_(0|1|9)/)
 assert.doesNotMatch(read(pages+'Index.ets')+read(core+'Readers.ts'),/舞麟|古月|StarGame/)
 if(pixel){
   copyFileSync('tools/check-arkts.mjs',root+'/tools/check-arkts.mjs')
-  patch('AppScope/app.json5',s=>s.replace('com.rainling.skypet.duo','com.rainling.skypet.pixel').replace('20908','21103').replace('2.9.8','2.11.3'))
+  patch('AppScope/app.json5',s=>s.replace('com.rainling.skypet.duo','com.rainling.skypet.pixel').replace('20908','21105').replace('2.9.8','2.11.5'))
   patch('AppScope/resources/base/element/string.json',s=>s.replaceAll('Rainling Duo','Rainling Pixel'))
+  if(phone){
+    // Install in-place on phones running the original bundle. Keep Pixel on tablets separate.
+    patch('AppScope/app.json5',s=>s.replace('com.rainling.skypet.pixel','com.rainling.skypet'))
+    patch('AppScope/resources/base/element/string.json',s=>s.replaceAll('Rainling Pixel','Rainling'))
+    copyFileSync('build-profile.json5',root+'/build-profile.json5')
+  }
   if(!process.argv.includes('--config'))(await import('../characters/asuka/pixel/edition.mjs')).harmony(root)
+  if(phone){
+    // Legacy ids 0/1 meant Frost/Tide, now 3/4. Migrate the team only once.
+    patch(core+'Skin.ets',s=>s.replace("    const reader = prefs.getSync",`
+    if(prefs.getSync('phonePixelCast',false)!==true){
+      const whale=prefs.getSync('whaleActive',false)===true
+      const oldMask=prefs.getSync('mask',0) as number
+      prefs.putSync('reader',whale?2:1)
+      prefs.putSync('mask',(oldMask&3)<<3)
+      for(const field of ['journal','taste']){
+        for(let i=0;i<2;i++){
+          const prior=prefs.getSync(field+i,'') as string
+          const archived=prefs.getSync(field+(i+3),'') as string
+          if(archived)prefs.putSync('legacy_'+field+(i+3),archived)
+          prefs.putSync(field+(i+3),prior)
+          prefs.putSync(field+i,'')
+        }
+      }
+      prefs.putSync('phonePixelCast',true)
+      prefs.flushSync()
+    }
+    const reader = prefs.getSync`))
+  }
 }
 console.log(pixel?'Pixel staged':'Rainling Duo staged')

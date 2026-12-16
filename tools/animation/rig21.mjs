@@ -128,6 +128,39 @@ export function lid(g,x,y,w,h,tilt=0){
  g.lineCap='round';g.lineWidth=.3*w;g.strokeStyle='#382030';g.beginPath()
  g.moveTo(-w-1,-1);g.quadraticCurveTo(0,h*.59,w,-h*.23);g.stroke();g.restore()
 }
+// Keep every strand on the same continuous surface as the wings and sleeves.
+// Six joint samples per half-stride, shared by the rig and sprite fallback.
+const walks=new Map()
+export function walkSkin(id,step,shut){
+ const key=id*100+step*2+Number(shut)
+ if(walks.has(key))return walks.get(key)
+ const dragon=id===7, r=models[id], c=createCanvas(418,418), g=c.getContext('2d')
+ // Follow only the lower edge of the costume, including the entire tail.
+ const hem=dragon?'M0 0H418V334H315L300 317Q282 327 277 333Q260 346 218 350L196 342L181 335L166 327L154 340L124 365L75 374H0Z':
+   'M0 0H418V313L314 308Q293 318 272 317Q245 332 212 320L181 309L151 342L107 354H0Z'
+ g.save();g.clip(new Path2D(hem));g.drawImage(cells[id][1].c,0,0);g.restore()
+ if(shut)lid(g,...r.eye)
+ const source=g.getImageData(0,0,418,418).data,out=g.createImageData(418,418)
+ const k=step/5
+ // Compact weights vanish with zero slope at the shoulder and the neck.
+ const w=(x,y,a,b)=>Math.max(0,1-(x/a)**2-(y/b)**2)**2
+ for(let y=0;y<395;y++)for(let x=0;x<416;x++){
+   const near=w(x-184,y-286,74,67),far=w(x-340,y-255,57,56)
+   const plume=w(x-67,y-(dragon?307:254),106,112)
+   const u=x-k*(12*near-5*far),v=y-k*(8*near+12*far-8*plume)
+   if(u<0||v<0||u>=417)continue
+   const ix=Math.floor(u),iy=Math.floor(v),dx=u-ix,dy=v-iy
+   const p=4*(iy*418+ix),q=4*(y*418+x)
+   const a=(1-dx)*(1-dy)*source[p+3],b=dx*(1-dy)*source[p+7],d=(1-dx)*dy*source[p+1675],e=dx*dy*source[p+1679]
+   const alpha=a+b+d+e
+   if(!alpha)continue
+   out.data[q+3]=alpha
+   for(let i=0;i<3;i++)out.data[q+i]=(a*source[p+i]+b*source[p+i+4]+d*source[p+i+1672]+e*source[p+i+1676])/alpha
+ }
+ g.putImageData(out,0,0)
+ walks.set(key,c)
+ return c
+}
 export function profile(id,j,left,closed){
  const r=models[id],{hip:[hx,hy],leg:[kx,ky,ax,ay,tilt,mask],arm:[sx,sy,amount,near],far:[fx,fy,swing,far],skirt,short}=r
  const {c:standard,top,foot:floor,min}=cells[id][1]
@@ -175,6 +208,10 @@ export function profile(id,j,left,closed){
  })
  group(()=>{
    g.translate(0,bob);spin(hx,hy,sway)
+   if(id===7||id===8){
+     g.drawImage(walkSkin(id,Math.round(2.5*(1-cos(a+.14))),closed),0,0)
+     return
+   }
    const travel=(.5-.5*cos(a+.14))*.87
    // The rear sleeve passes under the coat. Restore its lining here where the original hand overlapped it.
    if(id===4||id===5)group(()=>{

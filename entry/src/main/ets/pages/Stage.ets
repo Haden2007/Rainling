@@ -4,11 +4,13 @@ import { Skeleton, rigged } from '../core/Skeleton'
 import { tr } from '../core/Language'
 import { Playground } from '../core/Playground'
 import { SwingSeat } from './SwingSeat'
-import { updatePlay, updateGroup, dropLead, track, progress, step } from '../core/Roam'
-import { Motion } from '../core/Motion'
+import { authorizeFloatVoice, updatePlay, updateGroup, dropLead, track, progress, step } from '../core/Roam'
+import { Motion, petCommand } from '../core/Motion'
 import { mobileMask } from '../core/MobileCast'
 import { journalOf } from '../core/Choices'
-import { greet, stopRequest } from '../core/Chat'
+import { common } from '@kit.AbilityKit'
+import { micGranted, VoiceCommand } from '../core/VoiceCommand'
+import { greet, stopRequest, performPetCommand } from '../core/Chat'
 
 @Component
 export struct Stage {
@@ -70,6 +72,15 @@ export struct Stage {
   private respond(): void {
     const action = AppStorage.get<string>('action') || 'wave'
     if(AppStorage.get<boolean>('proactive')&&(this.motion.sleeping()||!this.motion.readyToAct()))return
+    if(action==='voiceOnly'){
+      this.motion.say(AppStorage.get<string>('speech')||'')
+      return
+    }
+    if(action!=='rest'&&!AppStorage.get<boolean>('proactive')){
+      this.play.release()
+      this.resumeAt=Date.now()+1950
+      if(this.roaming)this.motion.x=progress()
+    }
     if (action === 'touch') this.motion.tap(true)
     else this.motion.react(action)
     if(action!=='rest')this.motion.say(AppStorage.get<string>('speech')||'')
@@ -87,7 +98,7 @@ export struct Stage {
       }
     }
     const distance = this.roaming ? track() : Math.max(0, this.trackWidth - this.side)
-    if (this.roaming && (this.dragging || this.expanded || this.pressed)) this.motion.x = progress()
+    if (this.roaming && (this.dragging || (this.expanded&&!this.motion.directing()) || this.pressed)) this.motion.x = progress()
     if (this.roaming) {
       if (this.held && !this.dragging) {
         this.motion.x = progress()
@@ -105,14 +116,15 @@ export struct Stage {
     }
     const delay=Math.max(Number(this.gap)||60,this.aiWalk?this.aiGap:0)
     Motion.stillSeconds=delay
-    const meeting=this.roaming&&updateGroup(now-this.last,this.motion,this.dragging||this.pressed,this.walk,delay,asleep||this.play.phase!=='')
+    const directed=this.motion.directing()
+    const meeting=this.roaming&&updateGroup(now-this.last,this.motion,this.dragging||this.pressed,this.walk,delay,directed||asleep||this.play.phase!=='')
     this.play.acrobatics=this.bones&&rigged(this.rigSlot())
-    const playing=this.roaming&&!asleep&&!this.dragging&&now>=this.resumeAt&&updatePlay(this.play,now-this.last,this.motion,
+    const playing=this.roaming&&!directed&&!asleep&&!this.dragging&&now>=this.resumeAt&&updatePlay(this.play,now-this.last,this.motion,
       this.pressed||meeting||!!AppStorage.get<boolean>('busy'),this.walk,delay)
     this.angle=playing?this.play.angle:0
     this.swing=playing&&this.play.phase==='swing'
-    this.motion.tick(now - this.last, distance, this.side, !playing&&!meeting&&this.walk && this.manualDesk!=='mark' && !this.previewSize && (!this.roaming || (!this.dragging && !this.expanded && !this.pressed)), this.reader < 0 && this.rows !== 3, delay)
-    if (this.roaming && (this.motion.walking||this.motion.partner!==0)) step(this.motion.x)
+    this.motion.tick(now - this.last, distance, this.side, !playing&&!meeting&&this.walk && this.manualDesk!=='mark' && !this.previewSize && (!this.roaming || (!this.dragging && !this.expanded && !this.pressed)), this.reader < 0 && this.rows !== 3, delay,this.dragging||this.pressed||this.manualDesk==='mark'||this.previewSize)
+    if (this.roaming && (this.motion.walking||this.motion.partner!==0||(directed&&!this.dragging&&!this.pressed))) step(this.motion.x)
     this.last = now
     this.frame = this.motion.frame
     const slot=this.rigSlot()
@@ -183,37 +195,74 @@ export struct Composer {
   @Prop small: boolean = false
   @StorageLink('busy') busy: boolean = false
   @StorageLink('reader') @Watch('discardText') reader: number = -1
-  private discardText(): void { this.text = '' }
+  @StorageLink('whale') @Watch('cancelMic') currentWhale:boolean=false
+  @StorageLink('front') @Watch('visibilityChanged') foreground:boolean=false
+  @State listening:boolean=false
+  @State micHint:string=''
+  private input:TextInputController=new TextInputController()
+  private mic:VoiceCommand=new VoiceCommand()
+  private visibilityChanged():void {if(!this.small&&!this.foreground)this.cancelMic()}
+  private cancelMic():void {this.mic.cancel();this.listening=false;this.micHint=''}
+  private discardText(): void { this.cancelMic();this.text = '' }
+  private listen():void {
+    if(this.listening){this.cancelMic();return}
+    this.input.stopEditing()
+    const context=this.getUIContext().getHostContext() as common.UIAbilityContext
+    if(this.small&&!micGranted(context)){
+      this.micHint=this.english?'Allow in Rainling':'请在应用内授权'
+      authorizeFloatVoice(this.english)
+      return
+    }
+    this.listening=true
+    this.mic.start(context,this.english,
+      (msg:string)=>{this.micHint=msg},(words:string,error:string)=>{
+        this.listening=false
+        this.micHint=error
+        if(error)return
+        if(performPetCommand(words))return
+        this.text=words
+        if(this.small)this.draft=words
+      })
+  }
   @StorageLink('draft') draft: string = ''
   @State text: string = ''
   aboutToAppear(): void { if (this.small) this.text = this.draft }
-  aboutToDisappear(): void { AppStorage.setOrCreate('typing', false) }
+  aboutToDisappear(): void { this.cancelMic();AppStorage.setOrCreate('typing', false) }
   private submit(): void {
-    if (this.busy || !this.text.trim()) return
+    if (this.listening || !this.text.trim()) return
+    const command=petCommand(this.text)
+    if(this.busy&&!command)return
+    if(command)this.input.stopEditing()
     AppStorage.setOrCreate('fromPet', this.small)
     if (this.small) this.draft = ''
-    this.onSend(this.text)
+    if(this.busy)performPetCommand(this.text)
+    else this.onSend(this.text)
     this.text = ''
   }
   onSend: (text: string) => void = () => {}
 
   build() {
     Row({ space: 6 }) {
-      TextInput({ text: this.text, placeholder: tr(this.small ? '聊一聊' : '说点什么…',this.english) })
-        .layoutWeight(1).height(this.small ? 40 : 44).backgroundColor('#FFFFFF')
+      Button(this.listening?(this.english?'Cancel':'取消'):(this.english?'Voice':'语音'))
+        .fontSize(13).height(this.small?40:44).padding({left:10,right:10})
+        .backgroundColor(this.listening?'#A74358':'#EAE4FF').fontColor(this.listening?'#FFFFFF':'#51339C')
+        .enabled(this.listening||!this.text.trim()).onClick(()=>this.listen())
+      TextInput({ controller:this.input, text: this.text, placeholder: this.micHint||tr(this.small ? '聊一聊' : '说点什么…',this.english) })
+        .enabled(!this.listening).layoutWeight(1).height(this.small ? 40 : 44).backgroundColor('#FFFFFF')
         .fontColor('#322747').placeholderColor('#88819A').fontSize(15)
         .padding({ left: this.small ? 12 : 16, right: 5 }).maxLength(1500)
         .onFocus(() => { AppStorage.setOrCreate('typing', true) })
         .onBlur(() => { AppStorage.setOrCreate('typing', false) })
         .onChange((value) => {
+          this.micHint=''
           this.text = value
           if (this.small) this.draft = value
         }).enterKeyType(EnterKeyType.Send)
         .onSubmit(() => this.submit())
-      Button(this.busy?'■':'↑').fontSize(this.small ? 21 : 24).fontColor(Color.White)
+      Button(this.busy&&!petCommand(this.text)?'■':'↑').fontSize(this.small ? 21 : 24).fontColor(Color.White)
         .width(this.small ? 40 : 44).height(this.small ? 40 : 44).padding(0)
         .backgroundColor('#6852B7').enabled(this.busy || this.text.trim().length > 0)
-        .onClick(() => {if(this.busy)stopRequest();else this.submit()}).accessibilityText(this.busy?(this.english?'Stop':'停止'):tr('发送',this.english))
+        .onClick(() => {if(this.busy&&!petCommand(this.text))stopRequest();else this.submit()}).accessibilityText(this.busy&&!petCommand(this.text)?(this.english?'Stop':'停止'):tr('发送',this.english))
     }.width('100%')
   }
 }

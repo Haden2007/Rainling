@@ -4,7 +4,7 @@ import {createCanvas,Path2D} from '@napi-rs/canvas'
 import {writeFileSync} from 'node:fs'
 import {cells,bare,duoBuild} from './cells21.mjs'
 import {cast} from './cast28.mjs'
-import {models,blink,lid,monocle} from './rig21.mjs'
+import {models,blink,lid,monocle,walkSkin} from './rig21.mjs'
 import {waveSplit} from './wave21.mjs'
 const sheet=()=>createCanvas(418,418)
 function layer(fn){const c=sheet();fn(c.getContext('2d'));return c}
@@ -127,8 +127,12 @@ for(const [id,m] of models.entries()){
    // Intact painted keys, with hidden regions and crossing strands undisturbed.
    parts[31]=art[5].c
    parts[32]=art[7].c
+   for(let k=0;k<6;k++){
+     parts[33+2*k]=walkSkin(id,k,false)
+     parts[34+2*k]=walkSkin(id,k,true)
+   }
  }
- const size=288,atlas=createCanvas(size*5,size*7),g=atlas.getContext('2d')
+ const size=288,atlas=createCanvas(size*5,size*(duoBuild?9:7)),g=atlas.getContext('2d')
  parts.forEach((p,i)=>g.drawImage(p,i%5*size,Math.floor(i/5)*size,size,size))
  writeFileSync((duoBuild?'duo/':'../../entry/src/main/resources/base/media/')+'bones_'+id+'.png',atlas.toBuffer('image/png'))
 }

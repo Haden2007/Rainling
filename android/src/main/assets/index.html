@@ -19,19 +19,19 @@
 <div class="line"><strong id="name"></strong><button data-act="size">大小</button><button data-act="skin" id="dress">换装</button><button data-act="history">记录</button></div>
 <div class="line" id="topics"><button id="ask" data-act="ask"></button><button data-act="next">换个问题</button></div>
 <div class="line" id="pace"><label>自动散步<input type="checkbox" id="walk"></label><button data-act="gap" id="seconds"></button></div>
-<div class="line"><label>桌面互动<input type="checkbox" id="play"></label><small id="playInfo"></small></div>
+<div class="line"><label>桌面互动<input type="checkbox" id="play"></label><small id="playInfo"></small><button id="manualIcons" data-act="marks">手动</button></div>
 <button id="journal" data-act="journal"><strong id="journalLabel">陪伴手记</strong><span id="journalMood"></span></button>
 <div class="line" id="automatic"><label>AI 主动陪伴<input type="checkbox" id="idle"></label><small id="calls"></small></div>
 <button id="start" data-act="toggle" class="primary"></button>
 <small id="hint">单击互动，双击聊天，长按拖动。点对话框外侧收起。</small>
 </main>
 <section id="sheet" hidden><header><h2 id="title"></h2><button data-act="close">返回</button></header><article id="body"></article></section>
-<div id="pet"></div>
+<div id="pet"><div id="markHint" hidden></div></div>
 <div id="talk" hidden>
 <div class="resizeBar"><span aria-label="拖动左上角缩放聊天框">↖</span><strong id="chatName"></strong><small>拖动标题移动</small><span aria-label="拖动右上角缩放聊天框">↗</span></div>
 <div class="line"><button data-act="switch">切换</button><button data-act="pause" id="pause">停下</button><button data-act="main">打开应用</button><button data-act="bottom">贴底</button><button data-act="hide">收起</button><button data-act="stop">退出</button></div><div id="say"></div></div>
 <div id="bubble" hidden data-act="chat"></div>
 <div id="calculator" hidden><div class="line"><b>桌宠计算器</b><button data-key="C">C</button><button data-key="⌫">⌫</button><button data-act="uncalc">返回</button></div><div id="expr"></div><div id="value"></div><div id="keys"></div></div>
-<form id="composer" autocomplete="off"><input id="input" maxlength="1500" placeholder="和桌宠说点什么…" enterkeyhint="send"><button id="send" aria-label="发送">↑</button></form>
+<form id="composer" autocomplete="off"><button id="mic" type="button">语音</button><input id="input" maxlength="1500" placeholder="和桌宠说点什么…" enterkeyhint="send"><button id="send" aria-label="发送">↑</button></form>
 <script src="logic.js"></script><script src="portrait.js"></script><script src="app.js"></script>
 </body></html>

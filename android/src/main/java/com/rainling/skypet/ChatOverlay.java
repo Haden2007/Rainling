@@ -27,6 +27,10 @@ final class ChatOverlay {
         preferredWidth=host.getSharedPreferences("pet",0).getInt("chatWidth",344);
         preferredHeight=host.getSharedPreferences("pet",0).getInt("chatHeight",274);
     }
+    void voiceDialog(boolean active){
+        cancelOutside();
+        if(open()&&portal!=null)portal.web.setVisibility(active?android.view.View.INVISIBLE:android.view.View.VISIBLE);
+    }
     private boolean open(){return host.mode.equals("chat")&&Companion.live==host;}
     void cancelOutside(){host.handler.removeCallbacks(close);}
     private int px(int value){return Math.round(host.density*value);}
@@ -65,6 +69,7 @@ final class ChatOverlay {
                 return WindowInsets.CONSUMED;
             });
         }
+        portal.web.setVisibility(android.view.View.VISIBLE);
         host.wm.addView(portal.web,box);
         portal.event("geometry",metrics());
         portal.event("sync","");
@@ -89,7 +94,7 @@ final class ChatOverlay {
     private boolean touch(MotionEvent e){
         int a=e.getActionMasked();
         if(a==MotionEvent.ACTION_OUTSIDE){
-            if(!host.down&&android.os.SystemClock.uptimeMillis()-host.lastPetDown>90){
+            if(!PetVoice.active()&&!host.down&&android.os.SystemClock.uptimeMillis()-host.lastPetDown>90){
                 cancelOutside();host.handler.postDelayed(close,100);
             }
             return false;

@@ -1,11 +1,16 @@
-param([string]$Studio = (Split-Path -Parent ${env:DevEco Studio}),[switch]$PublicOnly,[switch]$Duo,[switch]$Pixel)
+param([string]$Studio = (Split-Path -Parent ${env:DevEco Studio}),[switch]$PublicOnly,[switch]$Duo,[switch]$Pixel,[switch]$Phone)
 $ErrorActionPreference = 'Stop'
 $env:DEVECO_SDK_HOME = Join-Path $Studio 'sdk'
 $env:JAVA_HOME = Join-Path $Studio 'jbr'
 $env:Path = "$Studio\tools\node;$Studio\tools\ohpm\bin;$env:JAVA_HOME\bin;$env:Path"
 $project=$PSScriptRoot
 $filename='Rainling-Harmony-Private.hap'
-if($Pixel){
+if($Phone){
+  & "$Studio\tools\node\node.exe" "$PSScriptRoot\tools\prepare-duo.mjs" --pixel --phone
+  if($LASTEXITCODE){throw 'Phone staging failed'}
+  $project=Join-Path $PSScriptRoot 'build/RainlingPhone'
+  $filename='Rainling-Phone-Harmony-Private.hap'
+}elseif($Pixel){
   & "$Studio\tools\node\node.exe" "$PSScriptRoot\tools\prepare-duo.mjs" --pixel
   if($LASTEXITCODE){throw 'Pixel staging failed'}
   $project=Join-Path $PSScriptRoot 'build/RainlingPixel'

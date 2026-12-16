@@ -10,6 +10,7 @@ let proposed,connected=false,failLaunch=false,launches=[],bridgeCalls=[]
 let answer='[rest] 好梦',executed=0
 let t = Date.now(), count = 0, status = 200, last
 const context = vm.createContext({
+  setTimeout,clearTimeout,
   askLuna:async (body,valid,steps)=>{bridgeCalls.push(...steps);return '已发送返回操作'},
   online:()=>connected, batteryInfo:{batterySOC:76}, refreshPanel:async()=>{},
   AppStorage:{ get:key=>state.get(key), setOrCreate:(key,x)=>state.set(key,x) },
@@ -143,7 +144,21 @@ call('Motion.minimumSleepMs=0')
 console.log('PASS  multi-sentence bubbles, idle suppression, 12-second naps and tap to wake')
 assert.equal(state.get('activeAI'),true)
 call("configure(LOCAL,'','')")
-assert.equal(call('secret'),'')
+assert.equal(call('routes.pick(actorId()).provider'),call('LOCAL'))
+assert.equal(call('keys.has(LOCAL)'),false)
+for(const [q,action] of [['往左走','left'],['往右走','right'],['比心','heart']]){
+  const before=count
+  await context.send(q)
+  assert.equal(state.get('action'),action)
+  assert.equal(count,before)
+}
+for(const [phrase,expected] of [['嘿，龙娘，往左边，走两步。','left'],['小鲸鱼，向右走路。','right'],['比个心。','heart'],['停下。','stop'],['坐下','sit'],['走起来！','stride'],['不要往左走',''],['往右走然后关机',''],['打开计算器','']]){
+  const before=count
+  assert.equal(context.performPetCommand(phrase),!!expected,phrase)
+  if(expected)assert.equal(state.get('action'),expected)
+  assert.equal(count,before)
+}
+console.log('PASS local pet commands through Harmony chat and voice')
 console.log('PASS  motion, both sprite formats, offline, mock DeepSeek/OpenAI, role, context, HTTP errors, retained preference & four-call proactive cap')
 {
   const M=call('Motion')

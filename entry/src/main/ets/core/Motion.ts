@@ -94,6 +94,9 @@ export class Motion {
   mirror: boolean = false
   walking: boolean = false
   cycle: number = 0
+  // A chat request temporarily takes priority over the autonomous schedule.
+  private ordered:boolean=false
+  directing():boolean{return this.ordered}
   private bout: number = 0
   private resting: boolean = false
   private sinceStop: number = 0
@@ -175,6 +178,13 @@ export class Motion {
     if (Motion.stillSeconds) this.bout = 0
     this.walking = false
     this.sentence=''
+    this.ordered=action==='left'||action==='right'||action==='stride'
+    if(this.ordered){
+      this.direction=action==='left'?-1:action==='right'?1:this.x>.5?-1:1
+      this.resting=false
+      this.bout=0
+      action='walk'
+    }
     this.pose = action
     this.pause = action === 'sit' ? this.sitLength : action === 'walk' ? 0 : action === 'rest' ? 4800 : action === 'nap' ? 3500 : 1950
     if (this.sleeping()) this.pause = Math.max(this.pause, Motion.minimumSleepMs)
@@ -183,6 +193,7 @@ export class Motion {
   }
 
   dropped(): void {
+    this.ordered=false
     this.quietMs = 0
     this.walking = false
     this.sentence=''
@@ -217,7 +228,7 @@ export class Motion {
     return custom ? Math.floor(this.phase / 240) % 6 : (this.phase % 3600 > 3440 ? 1 : 0)
   }
 
-  tick(delta: number, track: number, side: number, roaming: boolean, custom: boolean, gapSeconds: number = 45): void {
+  tick(delta: number, track: number, side: number, roaming: boolean, custom: boolean, gapSeconds: number = 45, blocked:boolean=false): void {
     const dt = Math.max(0, Math.min(120, delta))
     this.phase += dt
     if(Motion.life)this.settle(dt)
@@ -233,7 +244,7 @@ export class Motion {
     }
     this.pause = Math.max(0, this.pause - dt)
     if (this.pause === 0) this.pose = ''
-    const ready = this.readyToAct()
+    const ready = !this.ordered && this.readyToAct()
     if(Motion.life&&ready&&roaming&&this.pause===0&&!this.walking&&track>3&&side>0){
       const choice=this.dailyAction()
       if(choice){
@@ -250,7 +261,11 @@ export class Motion {
       this.sinceStop += dt
       if (this.sinceStop >= gapSeconds * 1000) this.resting = false
     }
-    this.walking = roaming && (this.walking || ready) && !this.resting && this.pause === 0 && track > 3 && side > 0
+    this.walking = !blocked && (this.ordered || (roaming && (this.walking || ready) && !this.resting)) && this.pause === 0 && track > 3 && side > 0
+    if(this.walking&&this.ordered&&this.bout===0&&(this.direction<0?this.x*track:(1-this.x)*track)<1){
+      // At the boundary give visible feedback without walking the opposite way.
+      this.react('shake')
+    }
     if (this.walking) {
       // One cycle covers 0.40 body heights. Legs stop when position stops.
       this.bout += dt
@@ -277,6 +292,7 @@ export class Motion {
   }
 
   private finish(): void {
+    this.ordered=false
     this.walking = false
     this.travelled = 0
     this.bout = 0
@@ -284,6 +300,51 @@ export class Motion {
     this.resting = true
     this.sinceStop = 0
   }
+}
+
+// Only complete requests control a pet. Quotes, negations, navigation and
+// device instructions belong to the ordinary conversation or device handler.
+export function petCommand(text:string):string {
+  let t=text.trim().toLowerCase().replace(/[。！？!?~～,.，、\s]+$/g,'')
+  if(!t||t.length>60)return ''
+  if(/^(left|right)$/.test(t))return t
+  if(/^(?:please )?(?:go|walk|move|step)(?: to the)? (left|right)(?: please)?$/.test(t))return t.includes('left')?'left':'right'
+  if(/^(?:please )?(?:(?:make|show|send|give)(?: me)? a (?:hand )?heart|heart|finger heart|heart hands)$/.test(t))return 'heart'
+  if(/^(?:please )?wave(?: at me)?$/.test(t))return 'wave'
+  if(/^(?:please )?(?:tilt|tilt your head)$/.test(t))return 'tilt'
+  if(/^(?:please )?(?:nod|shake|sit|nap|stretch)$/.test(t))return t.replace(/^please /,'')
+  if(/^(?:please )?(?:walk|take a walk|go for a walk)$/.test(t))return 'stride'
+  if(/^(?:please )?stop(?: walking)?$/.test(t))return 'stop'
+  t=t.replace(/\s/g,'')
+  t=t.replace(/^(?:嘿|嗨|喂|那个|嗯|啊)[。，,！!]*/,'')
+  t=t.replace(/^(?:小(?:鲸鱼(?:娘)?|龙娘)|鲸娘|双星|霜心|蓝溪|蓝西|霜星|蓝汐|龙娘|鲸鱼娘|惣流|式波|明日香|绫波丽|小丽|丽|桌宠|宝贝)[。，,！!]*/,'')
+  t=t.replace(/^(?:(?:你|请|可以|能不能|能|可不可以|帮我做|麻烦|帮我|给我|再|快|现在|来个|来一个|来|试试|帮忙|让你|让它|让她|向我|对我|可否|能否|麻烦你|我想让你|听我的|跟我|给咱)[。，,]*)+/,'')
+  t=t.replace(/(?:一小段路|一段路|一小段|一段|几小步|一会儿|一下下|一下|一点点|一点|一小步|两小步|几步|两步|一步|三步|[0-9]+步|一会儿?|看看|给我看|好不好|好么|好吗|行吗|可以吗|试试|一点儿|吧|啊|呀|啦|哦|嘛|呗|呢|吗|[，,])+$/,'')
+  t=t.replace(/([左右边侧面])[,，、。](?=走|移|挪)/g,'$1')
+  if(/^(?:往|向|朝)?(?:左|右)(?:边|面|侧|方)?(?:走路|走动|走几步路|走过去|走起来|走一走|走一段路|走[一二三四五六七八九十两]+步)$/.test(t))return t.includes('左')?'left':'right'
+  const side=t.match(/^(?:往|向|朝|到|去)?(左|右)(?:边|面|侧|方)?(?:走走|走|移动|挪挪|挪|去|迈|散步|走过去|走去|移|走一走)$/)||
+    t.match(/^(?:往|向|朝|去|走到|走向|走|移动到|移到|到)(左|右)(?:边|面|侧|方)?$/)
+  if(side)return side[1]==='左'?'left':'right'
+  if(/^(?:(?:比|做|送|画|摆|摆出|比个|给)(?:个|一个|颗|一颗)?(?:爱心|比心|心心|心形|心)|比心|比个心|比新|笔芯|爱心|❤|❤️|🫶)(?:的?动作|手势)?$/.test(t))return 'heart'
+  if(/^(停|停下|站住|停下来|别走了|不要走了|停止走路|停止散步|别动)$/.test(t))return 'stop'
+  if(/^(?:走|走走|走一走|散步|去散步|开始走路|开始散步|走起来|走路|走两步|往前走|向前走|散散步)$/.test(t))return 'stride'
+  if(/^(挥挥手|挥手|招招手|招手|挥个手)$/.test(t))return 'wave'
+  if(/^(点头|点点头)$/.test(t))return 'nod'
+  if(/^(歪头|歪歪头)$/.test(t))return 'tilt'
+  if(/^(摇头|摇摇头)$/.test(t))return 'shake'
+  if(/^(坐下|坐坐|坐下来)$/.test(t))return 'sit'
+  if(/^(睡觉|去睡觉|睡一觉|打个盹)$/.test(t))return 'nap'
+  if(/^伸(?:个)?懒腰$/.test(t))return 'stretch'
+  return ''
+}
+export function petReceipt(action:string):string {
+  if(action==='left')return '←'
+  if(action==='right')return '→'
+  if(action==='heart')return '❤️'
+  if(action==='wave')return '👋'
+  if(action==='nap')return '💤'
+  if(action==='stride')return '🐾'
+  return '✓'
 }
 
 // Keep the dialogue in character without putting control tokens in their speech.

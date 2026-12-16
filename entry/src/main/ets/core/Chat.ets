@@ -7,7 +7,7 @@ import { enGreeting, enTap, enReply, tr } from './Language'
 import { Gathering, names, remember, background } from './Friends'
 import { noteCommand } from './PetJournal'
 import { actorId, learn, tasteOf, journalOf, saveJournal } from './Choices'
-import { Motion, guestAction } from './Motion'
+import { Motion, guestAction, petCommand, petReceipt } from './Motion'
 import { activeReader, readers, readerReply, readerIdle } from './Readers'
 import { runDevice, scheduleTask } from './Device'
 import { meterRecord } from './Meter'
@@ -209,7 +209,17 @@ export function stopRequest():void{
   speak(inEnglish()?'Stopped. Completed steps remain in effect.':'已停止，已完成的步骤仍然生效。','nod')
 }
 
+// Dedicated voice path: only allow-listed pet movements. Other speech stays in the editor.
+let lastPetOrder:number=0
+export function performPetCommand(words:string):boolean {
+  const action=petCommand(words)
+  if(!action)return false
+  lastPetOrder++
+  speak(petReceipt(action),action)
+  return true
+}
 export async function send(text: string, proactive: boolean = false): Promise<void> {
+  const order=lastPetOrder
   const prompt = text.trim().slice(0, 1500)
   if (!prompt || AppStorage.get<boolean>('busy')) return
   const actor=actorId()
@@ -260,9 +270,10 @@ export async function send(text: string, proactive: boolean = false): Promise<vo
   const recent=chatWindow(previous,AppStorage.get<number>('chatRounds')??30)
   const shared=AppStorage.get<boolean>('share')?sharedWindow(commonLog,names[actorId()],recent):''
   const steps: string[] = proactive ? [] : directPlan(prompt)
+  const requested=proactive||steps.length||excerpt.length?'':petCommand(prompt)
   const english=inEnglish()
   const bones=AppStorage.get<boolean>('bones')===true&&(reader>=0||AppStorage.get<number>('rows')===3)
-  if (!proactive) speak(english ? (steps.length?'Working…':'Thinking…') : steps.length ? '正在操作设备…' : (reader >= 0 ? readers[reader].name + '正在回复…' : '让我想一想…'), 'rest')
+  if (!proactive&&!(requested&&provider===LOCAL)) speak(english ? (steps.length?'Working…':'Thinking…') : steps.length ? '正在操作设备…' : (reader >= 0 ? readers[reader].name + '正在回复…' : '让我想一想…'), requested||'rest')
   let answer = ''
   let failure = ''
   try {
@@ -282,7 +293,7 @@ export async function send(text: string, proactive: boolean = false): Promise<vo
       if (!answer) failure = '设备未返回操作结果。'
     } else if (provider === LOCAL) {
       const prior = previous.length >= 2 ? previous[previous.length - 2] : undefined
-      answer = journal.recall(prompt,english)||(english ? enReply(actorId(),prompt,speakerLine++) : reader >= 0 ? readerReply(reader, prompt, speakerLine++, prior?.role === 'user' ? prior.content : '') : localReply(prompt, AppStorage.get<boolean>('whale') === true))
+      answer = requested?petReceipt(requested):journal.recall(prompt,english)||(english ? enReply(actorId(),prompt,speakerLine++) : reader >= 0 ? readerReply(reader, prompt, speakerLine++, prior?.role === 'user' ? prior.content : '') : localReply(prompt, AppStorage.get<boolean>('whale') === true))
     } else if (provider === LUNA) {
       answer = await askLuna(requestBody(provider, model, recent, prompt,
         AppStorage.get<boolean>('whale') === true, AppStorage.get<boolean>('aiWalk') === true, reader,'',taste,shared,english,bones,dialogueGuide,journal.context(Date.now(),prompt)), (): boolean => id === generation)
@@ -314,7 +325,7 @@ export async function send(text: string, proactive: boolean = false): Promise<vo
       AppStorage.setOrCreate('busy', false)
       if (failure) {
         transcript = previous
-        speak(tr(failure,english))
+        speak(tr(failure,english),requested||order!==lastPetOrder?'voiceOnly':'wave')
       } else if(excerpt.length){
         speak(spokenPart(answer,english),'nod')
       } else {
@@ -331,8 +342,8 @@ export async function send(text: string, proactive: boolean = false): Promise<vo
         if(personal&&latest.enabled){latest.chat(prompt);saveJournal(actor,latest)}
         const moodAction=personal&&!answer.trim().startsWith('[')?latest.gesture(''):''
         const chosen=moodAction||(bones ? rigAction(answer) : '')
-        speak(line, chosen || (reader >= 0 ? guestAction(line) : actionOf(answer)),proactive)
-        if (proactive || (AppStorage.get<string>('floating') === 'on' && (!AppStorage.get<boolean>('front') || AppStorage.get<boolean>('fromPet')))) {
+        speak(line, order!==lastPetOrder?'voiceOnly':requested?(provider===LOCAL?requested:'voiceOnly'):chosen || (reader >= 0 ? guestAction(line) : actionOf(answer)),proactive)
+        if (order===lastPetOrder&&!requested&&(proactive || (AppStorage.get<string>('floating') === 'on' && (!AppStorage.get<boolean>('front') || AppStorage.get<boolean>('fromPet'))))) {
           AppStorage.setOrCreate('announcement', id)
         }
       }

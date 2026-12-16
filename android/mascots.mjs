@@ -37,7 +37,7 @@ const language=core('Language')
   .replace(/  \["Tang Wulin",.*?export function englishTopic/s,']\nconst questions:string[][]=[]\nexport function englishTopic')
   .replace(/Use English names \(Frost, Tide,.*?\)/,'Use English names (Frost, Tide)')
   .replace(', or 4 for Wulin and Gu Yue','')
-const logic=[language,core('PetJournal'),core('Motion'),core('RigData'),core('Skeleton'),core('PortraitMesh'),core('Playground'),
+const logic=[language,core('PetJournal'),core('ChatWindow'),core('Landmarks'),core('Motion'),core('RigData'),core('Skeleton'),core('PortraitMesh'),core('Playground'),
   friends,cast,profiles,core('Arithmetic'),core('Protocol').replace('唐舞麟|古月娜|克莱恩|奥黛丽|伦纳德|梅迪奇|',''),core('Billing'),
   read(main+'ets/pages/Whale.ets').split('@Component')[0]].map(compile).join('\n')
 const app=read('src/main/assets/app.js')
@@ -74,7 +74,7 @@ for(const id of [0,1]){
   assert.ok(JSON.parse(run("sceneBody(DEEP,'deepseek-flash',"+id+","+(1-id)+",[],'','')")).messages[0].content.includes('贝壳'))
 }
 for(const file of ['guest_7.webp','guest_8.webp','bones_7.png','bones_8.png','horizon.svg'])
-  if(!process.argv.includes('--pixel')||!file.startsWith('bones_'))copyFileSync((file==='horizon.svg'||file==='guest_8.webp'?main+'resources/base/media/':'../tools/animation/duo/')+file,join(out,file))
+  if(!process.argv.includes('--pixel')||!file.startsWith('bones_'))copyFileSync((file==='horizon.svg'?main+'resources/base/media/':'../tools/animation/duo/')+file,join(out,file))
 for(const file of ['index.html','style.css','portrait.js'])copyFileSync('src/main/assets/'+file,join(out,file))
 writeFileSync(join(out,'logic.js'),logic)
 writeFileSync(join(out,'app.js'),app)

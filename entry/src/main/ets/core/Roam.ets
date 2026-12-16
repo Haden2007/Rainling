@@ -1,4 +1,5 @@
 import { display, window } from '@kit.ArkUI'
+import { micGranted, requestMic } from './VoiceCommand'
 import { common } from '@kit.AbilityKit'
 import { BusinessError } from '@kit.BasicServicesKit'
 
@@ -66,6 +67,20 @@ export async function openRainling():Promise<void>{
     catch(_){await ctx.startAbility({bundleName:ctx.abilityInfo.bundleName,abilityName:ctx.abilityInfo.name})}
     await expand(false)
   }catch(_){AppStorage.setOrCreate('speech',AppStorage.get<boolean>('english')?'Open Rainling from the launcher.':'请从桌面打开 Rainling。')}
+}
+export async function authorizeFloatVoice(en:boolean):Promise<void>{
+  const ctx=mainContext
+  if(!ctx)return
+  await openRainling()
+  // Wait until the main ability can host the system dialog. Granting access
+  // alone must not start recording after the floating UI was destroyed.
+  for(let i=0;i<20&&!AppStorage.get<boolean>('front');i++){
+    await new Promise<void>((resolve)=>{setTimeout(()=>resolve(),100)})
+  }
+  if(!AppStorage.get<boolean>('front'))return
+  const ok=micGranted(ctx)||await requestMic(ctx)
+  AppStorage.setOrCreate('speech',ok?(en?'Ready. Tap Voice to speak.':'已授权，点「语音」说一句口令。'):
+    (en?'Allow microphone access in Settings for Rainling.':'请在设置中允许 Rainling 使用麦克风。'))
 }
 async function closeDialog():Promise<void>{
   clearTimeout(outsideTimer)

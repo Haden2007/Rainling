@@ -6,11 +6,11 @@ import { Motion } from './Motion'
 // anchorX, anchorY. Design coordinates are 418 by 418. Negative X mirrors
 // the entire hierarchy, including the ankle targets and contact surface.
 export function rigged(slot:number):boolean {return Number.isInteger(slot)&&slot>=0&&slot<rigData.length}
-export const rigCue:string='本轮用一个动作前缀表示肢体语言，紧贴正文开头。只能选择 [pose:nod] 点头、[pose:tilt] 歪头、[pose:shake] 摇头、[pose:wave] 挥手。正文保持原角色口吻，不描写动作。'
+export const rigCue:string='本轮用一个动作前缀表示肢体语言，紧贴正文开头。只能选择 [pose:nod] 点头、[pose:tilt] 歪头、[pose:shake] 摇头、[pose:heart] 比心、[pose:wave] 挥手。正文保持原角色口吻，不描写动作。'
 // Some providers shorten [pose:tilt] to [tilt] or use full-width brackets.
 // Accept a single leading action only. No device commands or parameters.
 export const duetCue:string='和彼此相遇时还可以选 [pose:hold] 牵手或 [pose:hug] 相拥。根据气氛选择，不连续重复同一个动作。'
-const posePrefix:RegExp=/^[\[【]\s*(?:pose\s*[:：]\s*)?(nod|tilt|shake|wave|hold|hug)\s*[\]】]\s*/i
+const posePrefix:RegExp=/^[\[【]\s*(?:pose\s*[:：]\s*)?(heart|nod|tilt|shake|wave|hold|hug)\s*[\]】]\s*/i
 export function rigAction(answer:string,pair:boolean=false):string {
   const match=answer.trim().match(posePrefix)
   const action=match?match[1].toLowerCase():''
@@ -143,6 +143,11 @@ export class Skeleton {
     const bob=2.4*Math.cos(2*t)
     this.leg(true,p,bob);this.leg(false,p,bob)
     const reach=.44*(1-Math.cos(t+.14))
+    if(Motion.life&&(this.slot===7||this.slot===8)){
+      const sample=Math.round(2.5*(1-Math.cos(t+.14)))
+      this.child(33+2*sample+(m.eyesClosed()?1:0),this.rootX,this.rootY,0,0,bob)
+      return
+    }
     this.child(24,duo?(g?135:167):v[8],duo?(g?120:160):v[9],this.spring,0,bob)
     this.child(7,v[3],v[4],-v[5]*reach,0,bob)
     this.child(3,this.rootX,this.rootY,0,0,bob)

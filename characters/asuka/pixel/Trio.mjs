@@ -11,6 +11,7 @@ const duoEnglish=originalLanguage.match(/^  \["(?:Frost|Tide)",.*$/gm).join('\n'
 topics.push(['今天捡到了什么？','What did you find today?','A little stone that turns the clouds purple.'],['带我去散步吧。','Take me for a walk.','Let’s walk along the edge of that cloud!'],['想休息一下。','I need a rest.','Come sit by my wing.'],['贝壳里有什么声音？','What can you hear in the shell?','A whale song with a long last note.'],['去海边走走？','Walk along the beach?','Let’s follow the tide line.'],['今天想吃什么？','What would you like to eat?','A blueberry cupcake. Maybe two.'])
 const bondRei="if(a>=3&&b>=3)return '霜星和蓝汐是云海边的老朋友，喜欢互换宝石和贝壳，知道彼此的小习惯。接着上一句聊，不重复介绍。' ;if(a>=3||b>=3)return '你们从不同世界来到同一张桌面，可以从上次聊天延续话题，没有共同的原作经历。主动回应对方的细节，保持自己的口吻。' ;if(a===2||b===2)return (a===0||b===0)?'绫波丽与惣流是同学和搭档。惣流在意自己的努力是否被看见，丽会留意具体的细节。可以对比赛、分工或安静的含义有分歧。不替对方下结论，接住上一句。':'绫波丽来自电视版，式波来自另一条故事线。她们只在桌面认识，不能把对方当成自己世界的那个人。式波习惯确认下一步，丽会提出自己的选择。不要反复谈身份差异。';"
 export function trio(s,isJs=false){
+  s=s.replaceAll('龙娘|Asuka|','龙娘|鲸鱼娘|Asuka|')
   if(isJs)s=s.replace('const readers=[], mobileRoles=[0,1], mobileMask=3',()=>standalone+'\nconst mobileRoles=[0,1,2,3,4], mobileMask=31')
     .replace("function bond(){return","function bond(a,b){"+bondRei+"return")
     .replace(/  capture\(first[^)]*\)\s*\{/,'  capture(first,second,a,b,third,c,fourth,d,fifth,e){')

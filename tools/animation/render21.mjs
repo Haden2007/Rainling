@@ -12,7 +12,7 @@ const overview=createCanvas(tile*frames.length,tile*12),grid=overview.getContext
 grid.fillStyle='#dce6f4';grid.fillRect(0,0,overview.width,overview.height)
 const faces=createCanvas(640,480),icons=faces.getContext('2d')
 for(const [n,name] of characters.entries()){
- if(duoBuild&&n!==7)continue
+ if(duoBuild&&n!==7&&n!==8)continue
  const atlas=createCanvas(2048,4096),panel=atlas.getContext('2d')
  for(let j=0;j<128;j++){
    const ui=frames.indexOf(j)

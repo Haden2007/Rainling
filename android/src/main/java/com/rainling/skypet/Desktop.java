@@ -39,7 +39,7 @@ public final class Desktop extends AccessibilityService {
         if(connected!=this)return;
         Companion pet=Companion.live;
         android.content.SharedPreferences prefs=getSharedPreferences("pet",0);
-        boolean enabled=pet!=null&&prefs.getBoolean("play",false)&&prefs.getBoolean("walk",true);
+        boolean enabled=pet!=null&&!pet.marking&&!prefs.getBoolean("manual",false)&&prefs.getBoolean("play",false)&&prefs.getBoolean("walk",true);
         try{
             if(!enabled||!getSystemService(PowerManager.class).isInteractive()||
                getSystemService(KeyguardManager.class).isKeyguardLocked()){publish(pet,"[]");return;}

@@ -57,8 +57,8 @@ android {
         applicationId 'com.rainling.skypet'
         minSdk 30
         targetSdk 35
-        versionCode (pixel ? 21103 : 20908)
-        versionName (pixel ? '2.11.3' : '2.9.8')
+        versionCode (pixel ? 21105 : 20908)
+        versionName (pixel ? '2.11.5' : '2.9.8')
         buildConfigField 'boolean', 'PIXEL', pixel.toString()
         buildConfigField 'boolean', 'MASCOTS_ONLY', mascots.toString()
         buildConfigField 'boolean', 'WATER_ENABLED', (!mascots || dualKeys).toString()

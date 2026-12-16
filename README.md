@@ -4,11 +4,13 @@ Rainling 是一款 AI 桌宠，支持 HarmonyOS、Android 和 Windows。桌宠�
 
 **[下载 Android 无密钥版](https://github.com/Haden2007/Rainling/releases/latest)** · [历代源码](https://github.com/Haden2007/Rainling/tags) · [开发记录](docs/development.md)
 
-## Rainling Pixel 2.11.3
+## Rainling Pixel 2.11.5
 
-[下载五角色版 APK](https://github.com/Haden2007/Rainling/releases/download/v2.11.3/Rainling-Pixel.apk) · [查看更新说明](https://github.com/Haden2007/Rainling/releases/tag/v2.11.3)
+[下载五角色版 APK](https://github.com/Haden2007/Rainling/releases/download/v2.11.5/Rainling-Pixel.apk) · [查看更新说明](https://github.com/Haden2007/Rainling/releases/tag/v2.11.5)
 
-应用图标换成了正脸眨眼的霜星。绫波丽的像素造型和动作已重绘，修复了抬头时颈部断开、低头时蓝发遮住衣领的问题。霜星、蓝汐、惣流、式波和绫波丽都有独立的手记、表达偏好和模型设置。
+霜星和蓝汐在走路时使用连续的头发和身体动作。双击桌宠后，输入「往左走」「往右走」「比心」或「停下」就能直接做动作，等模型回复时也能用。动作口令在本地处理，无需 API 密钥。
+
+安卓聊天框新增「语音」面板。设备没有识别服务时，可以直接点动作按钮或使用输入法。对话记忆默认保留最近 30 轮，可在设置里选择 5、15、30 或 60 轮。想让桌宠和图标互动，可以点首页「手动」，长按桌宠拖到图标中心，点一下桌宠完成标记。这种方式无需无障碍权限。
 
 在「角色」中点名字切换角色，点「＋」加入散步，点「✓」移除同伴。当前角色也可以直接点「收回」，队伍中的另一位会自动接替。收回最后一位后，队伍会保持为空，直到重新选择角色或放出桌宠。
 
@@ -40,7 +42,7 @@ Rainling 是一款 AI 桌宠，支持 HarmonyOS、Android 和 Windows。桌宠�
 
 ## 版本和隐私
 
-本仓库从本地源码归档重建。1.0.1 到 2.3.2 中保存有源码的版本分别使用 Git 标签，安卓和鸿蒙的同版本归档合并存放。其余变更见开发记录，未补造缺失的版本。移动端五角色版为 2.11.3，Windows 保留在 2.8.10。
+本仓库从本地源码归档重建。1.0.1 到 2.3.2 中保存有源码的版本分别使用 Git 标签，安卓和鸿蒙的同版本归档合并存放。其余变更见开发记录，未补造缺失的版本。移动端五角色版为 2.11.5，Windows 保留在 2.8.10。
 
 仓库不包含个人密钥、签名文件、私人安装包或设备调试截图。开发记录保留了部分旧版操作说明，引用的本地截图未随仓库上传。请勿提交私人构建产物、运行日志或任何真实凭据。推送前可使用 Gitleaks 运行 `gitleaks git --redact --log-opts="--all" .`。
 

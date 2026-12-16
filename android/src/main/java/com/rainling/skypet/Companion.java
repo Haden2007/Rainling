@@ -24,6 +24,7 @@ public class Companion extends Service {
     ChatOverlay chat;
     long lastPetDown;
     boolean pinned,held,down;
+    volatile boolean marking;
     float sx,sy;
     String mode="pet";
     final Handler handler=new Handler(Looper.getMainLooper());
@@ -57,9 +58,11 @@ public class Companion extends Service {
         GestureDetector gestures=new GestureDetector(this,new GestureDetector.SimpleOnGestureListener(){
             public boolean onDown(MotionEvent e){return true;}
             public boolean onSingleTapConfirmed(MotionEvent e){
-                if(!held&&mode.equals("pet"))ui.event("tap","");return true;
+                if(!held&&mode.equals("pet")){
+                    if(marking)finishMarks();else ui.event("tap","");
+                }return true;
             }
-            public boolean onDoubleTap(MotionEvent e){show("chat");return true;}
+            public boolean onDoubleTap(MotionEvent e){if(marking)finishMarks();else show("chat");return true;}
         });
         gestures.setIsLongpressEnabled(false);
         ui.web.setOnTouchListener((v,e)->{
@@ -95,6 +98,7 @@ public class Companion extends Service {
                     MotionEvent cancel=MotionEvent.obtain(e);
                     cancel.setAction(MotionEvent.ACTION_CANCEL);gestures.onTouchEvent(cancel);cancel.recycle();
                     ui.event("hold","0");
+                    if(marking&&a==MotionEvent.ACTION_UP)ui.event("markSpot",(e.getRawX()/density)+","+(e.getRawY()/density));
                 }
                 ui.event("pressed","0");geometry();
             }
@@ -107,6 +111,13 @@ public class Companion extends Service {
         return START_NOT_STICKY;
     }
     int limit(int n,int max){return Math.max(0,Math.min(n,max));}
+    void finishMarks(){
+        if(!marking)return;
+        marking=false;pinned=false;
+        boolean any=!"[]".equals(ui.prefs.getString("landmarks","[]"));
+        ui.prefs.edit().putBoolean("manual",any).putBoolean("play",any).apply();
+        show("pet");refresh();Portal.all("sync","");
+    }
     void measure(){
         WindowMetrics m=wm.getCurrentWindowMetrics();
         Rect bounds=m.getBounds();
@@ -149,7 +160,7 @@ public class Companion extends Service {
         return mode+","+side/density+","+extra/density+","+offset/density+","+Math.max(0,width-side)/density+","+(x/(float)Math.max(1,width-side))+","+y/density+","+(height-side)/density;
     }
     void walk(double fraction){
-        if(down||!mode.equals("pet")||!Double.isFinite(fraction)||live!=this)return;
+        if(down||(!mode.equals("pet")&&!mode.equals("chat"))||!Double.isFinite(fraction)||live!=this)return;
         int next=limit((int)Math.round(fraction*(width-side)),width-side);
         if(next!=x){x=next;layout();}
     }

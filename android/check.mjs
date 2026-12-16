@@ -324,6 +324,7 @@ console.log('PASS AI gesture allowlist, abbreviated actions, chat and encounter 
      section('const rig=new Skeleton()', 'function loadArt()')+
      section('function tile(', 'let parkPreview')+
      section('function renderParts(', 'function renderPark(')+
+     section('function quiet()', 'function carePanel()')+
      section('function transformPlay(', 'function frame()')+
      section('let pages=[]','function geometry('))
   run("art={parts:{decoded:true,naturalWidth:2090},still:{decoded:false,naturalWidth:2048,naturalHeight:4096}};draw()")
@@ -384,4 +385,34 @@ console.log('PASS AI gesture allowlist, abbreviated actions, chat and encounter 
   advance()
   assert.equal(friend.motion.sleeping(),false)
   console.log('PASS  12-second sleep for leader and companions, deliberate wake-up by touch and drag')
+}
+
+{
+  const calls=[],input={value:'',blur(){}},ui=source('src/main/assets/app.js')
+  const scope=vm.createContext({state:{busy:true,generation:4},$:()=>input,updateSend(){},
+    Phone:{dismissIme(){},quickGesture:(g,action)=>calls.push([g,action])}})
+  vm.runInContext(source('shared/logic.js')+'\n'+ui.slice(ui.indexOf('function submitMotion('),ui.indexOf('function tap()')),scope)
+  for(const words of ['小鲸鱼娘，往右走。','往左走','请比个心','wave','tilt your head','停下'])scope.receive('petVoice',words)
+  assert.deepEqual(calls,['right','left','heart','wave','tilt','stop'].map(a=>[4,a]))
+  for(const words of ['不要往左走','帮我关机','明天有雨吗']) {
+    input.value='';scope.receive('petVoice',words);assert.equal(input.value,words)
+  }
+  assert.equal(calls.length,6)
+  console.log('PASS  spoken actions during reply, non-actions and device requests stay in draft')
+}
+{
+  const {markSpot,markedBoxes,dialogueGuide,requestBody,chatWindow}=vm.runInContext(
+    '({markSpot,markedBoxes,dialogueGuide,requestBody,chatWindow})',ctx)
+  const data=markSpot('[]',80,90,400,800)
+  assert.equal(markedBoxes(data,400,800).length,1)
+  assert.equal(markedBoxes(data,800,400).length,0)
+  assert.equal(markSpot(data,85,96,400,800),'[]')
+  const log=Array.from({length:130},(_,i)=>({role:i%2?'assistant':'user',content:String(i)}))
+  for(const n of [5,15,30,60])for(const id of [0,1,2,3,9]){
+    const body=JSON.parse(requestBody('DeepSeek','deepseek-flash',chatWindow(log,n),'继续',id===1,false,id-2,'','','',false,true,dialogueGuide,''))
+    assert.equal(body.messages.length,n*2+2)
+    assert.ok(body.messages[0].content.includes(dialogueGuide))
+    assert.equal(body.messages[1].content,String(130-2*n))
+  }
+  console.log('PASS  manual mark rotation and removal, complete memory rounds across five roles')
 }

@@ -89,6 +89,22 @@ final class Portal {
     @JavascriptInterface public void releaseTask(int gen){
         synchronized(Portal.class){if(validRequest(gen)){busy=false;all("sync","");}}
     }
+    @JavascriptInterface public void dismissIme(){
+        main.post(()->{
+            if(dead||!web.isAttachedToWindow())return;
+            context.getSystemService(android.view.inputmethod.InputMethodManager.class)
+                .hideSoftInputFromWindow(web.getWindowToken(),0);
+        });
+    }
+    @JavascriptInterface public void voice(){
+        main.post(()->{if(!dead&&web.isAttachedToWindow()&&(visible||chatOnly))PetVoice.open(this);});
+    }
+    @JavascriptInterface public void quickGesture(int gen,String action){
+        if(gen==generation&&!dead&&action!=null&&action.matches("left|right|stride|stop|heart|wave|nod|tilt|shake|sit|nap|stretch")){
+            touch();
+            all("gesture",action);
+        }
+    }
     @JavascriptInterface public void assist(boolean role){
         main.post(()->{if(!dead&&visible&&activity!=null)SystemTasks.assistant(activity,this,role);});
     }
@@ -168,9 +184,12 @@ final class Portal {
             o.put("duoRoutes",BuildConfig.MASCOTS_ONLY).put("perPet",separate()).put("routes",pairs);
             o.put("quietUntil",prefs.getLong("quietUntil",0)).put("saver",prefs.getBoolean("saver",false))
                 .put("callLimit",prefs.getInt("callLimit",0)).put("hasSkin",new File(context.getFilesDir(),"skin"+actor).isFile());
+            o.put("chatRounds",prefs.getInt("chatRounds",30));
             o.put("bones",prefs.getBoolean("bones",true));
             o.put("english",prefs.getBoolean("english",false));
             if(BuildConfig.MASCOTS_ONLY)o.put("showOnOpen",prefs.getBoolean("showOnOpen",true));
+            o.put("manual",prefs.getBoolean("manual",false)).put("marking",Companion.live!=null&&Companion.live.marking)
+                .put("landmarks",prefs.getString("landmarks","[]"));
             o.put("play",prefs.getBoolean("play",false)).put("deskReady",Desktop.connected!=null).put("density",context.getResources().getDisplayMetrics().density);
             o.put("selecting",choosing).put("continuous",prefs.getBoolean("continuous",true)).put("idle",prefs.getBoolean("idle",true));
             o.put("tastes",tastes).put("social",prefs.getBoolean("social",true))
@@ -262,9 +281,10 @@ final class Portal {
                 if((mask&(1<<value))!=0)edit.putInt("mask",(mask&~(1<<value))|(1<<prefs.getInt("role",0)));
                 edit.putBoolean("emptyTeam",false).putInt(key,value);generation++;busy=false;break;
             case "uniform": if(value<0||value>2)return;edit.putInt(key,value);break;
+            case "chatRounds":if(value!=5&&value!=15&&value!=30&&value!=60)return;edit.putInt(key,value);break;
             case "size":edit.putInt(key,Math.max(60,Math.min(200,value)));break;
             case "play":
-                if(activity==null||value!=0&&Desktop.connected==null)return;
+                if(activity==null||value!=0&&Desktop.connected==null&&!prefs.getBoolean("manual",false))return;
                 edit.putBoolean(key,value!=0);break;
             case "walk":case "auto":edit.putBoolean(key,value!=0);break;
             default:return;
@@ -310,6 +330,11 @@ final class Portal {
             editor.putString("provider"+slot,"离线").putString("model"+slot,"");
         editor.apply();resetModels();
     }
+    @JavascriptInterface public void saveMarks(String data){
+        if(pet==null||chatOnly||!pet.marking||data==null||data.length()>4096)return;
+        prefs.edit().putString("landmarks",data).apply();
+        all("sync","");
+    }
     @JavascriptInterface public void command(String cmd){
         main.post(()->{
             if(dead)return;
@@ -326,6 +351,18 @@ final class Portal {
                 return;
             }
             if(activity==null)return;
+            if("markIcons".equals(cmd)){
+                Companion target=Companion.live;
+                if(target==null){activity.toggle();return;}
+                target.marking=true;target.show("pet");all("sync","");
+                activity.moveTaskToBack(true);return;
+            }
+            if("autoIcons".equals(cmd)||"clearIcons".equals(cmd)){
+                if(Companion.live!=null)Companion.live.marking=false;
+                SharedPreferences.Editor e=prefs.edit().putBoolean("manual",false).putBoolean("play",false);
+                if("clearIcons".equals(cmd))e.remove("landmarks");
+                e.apply();all("sync","");return;
+            }
             if("toggle".equals(cmd))activity.toggle();
             if("desktopAccess".equals(cmd))activity.requestDesktop();
             if("access".equals(cmd))activity.startActivity(new Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS));
@@ -387,6 +424,10 @@ final class Portal {
             if(gen!=generation||busy)return false;
             busy=true;touch();all("sync","");return true;
         }
+    }
+    @JavascriptInterface public void gesture(int gen,String action){
+        if(gen!=generation||dead||!busy||action==null)return;
+        if(action.matches("left|right|stride|stop|heart|wave|nod|tilt|shake|sit|nap|stretch"))all("gesture",action);
     }
     @JavascriptInterface public void commit(int gen,String data,String eventName){
         if(gen!=generation)return;

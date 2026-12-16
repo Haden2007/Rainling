@@ -6,6 +6,7 @@
     "pages": "$profile:main_pages",
     "requestPermissions": [
       {"name": "ohos.permission.INTERNET"},
+      {"name":"ohos.permission.MICROPHONE","reason":"$string:pet_voice_reason","usedScene":{"abilities":["EntryAbility"],"when":"inuse"}},
       {"name": "ohos.permission.PUBLISH_AGENT_REMINDER"},
       {"name":"ohos.permission.WRITE_CALENDAR","reason":"$string:agenda_write","usedScene":{"abilities":["EntryAbility"],"when":"inuse"}},
       {"name": "ohos.permission.READ_CALENDAR", "reason":"$string:agenda_reason",
